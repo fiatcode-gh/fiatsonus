@@ -75,7 +75,10 @@ from release builds.
 - `tool/device/drive.sh integration_test/<file>.dart`: runs one on-device test
   in profile mode and keeps the app installed.
 - `tool/device/play.sh`: starts the app and taps Play.
-- `tool/device/ui_tap.sh <label>`: taps the on-screen node with that label.
+- `tool/device/ui_tap.sh [--x <fraction>] <label> [package]`: taps the
+  on-screen node whose text, content-desc or resource-id (a Flutter
+  `Semantics` identifier) is `<label>`, at its vertical centre and
+  `<fraction>` of its width (default 0.5).
 - `tool/device/snapshot.sh <dir>`: writes one snapshot (stats, CPU, cores,
   AudioFlinger, battery, services) for the report.
 - `dart tool/device/report.dart --t0 <dir> --t1 <dir>`: turns two snapshots
@@ -120,6 +123,18 @@ from release builds.
 - `tool/device/cpu_profile.sh <outdir> <seconds> <isolate-name-part>`: records
   one isolate's Dart CPU samples from the running profile build into
   `cpu_samples.json` and the function table `cpu_top.txt`.
+- `tool/device/timer_run.sh <outdir>`: sets the 15-minute sleep timer, plays,
+  checks the notification's title and "until" time, then turns the screen off
+  and forces Doze; after the countdown and the 60 s fade, judges the run with
+  `timer_judge.dart`, checks the stop left nothing behind and sets the timer
+  back to Off.
+- `dart tool/device/timer_judge.dart --seconds <n> <log>`: judges a
+  sleep-timer run from a `logcat -v epoch -s flutter:I` log (countdown, stop,
+  60 s fade, clean FSTAT) into a `RESULT` line and `PASS`/`FAIL`.
+- `tool/device/settings_check.sh <outdir>`: changes the timer and a slider,
+  force-stops and relaunches the app, and checks the settings survived, that
+  nothing plays on its own and no service is started; then restores the
+  defaults.
 - `integration_test/sink_smoke_test.dart`: the engine isolate plays the
   waterfall through the soloud sink.
 - `integration_test/playback_flow_test.dart`: the app plays the waterfall
