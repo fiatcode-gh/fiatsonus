@@ -2,7 +2,8 @@
 # Changes the sleep timer to 30 min and the waterfall's height from the main
 # screen, force-stops and relaunches the app, and checks the settings it loads
 # are the ones it saved, that it does not start playing on its own and that no
-# service is started. Then resets the sliders and sets the timer back to Off.
+# service is started. Then resets the sliders and sets the timer back to Off,
+# which an early exit also tries (best effort).
 # Usage: tool/device/settings_check.sh <outdir>
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
@@ -10,6 +11,20 @@ set -euo pipefail
 [ $# -eq 1 ] || die "usage: settings_check.sh <outdir>"
 out=$(outdir "$1")
 require_device
+
+restore_defaults() {
+  mark_log &&
+    "$DEVICE_DIR/ui_tap.sh" resetParams &&
+    wait_log 'FSETTINGS saved' 10 >/dev/null &&
+    timer_off
+}
+restored=false
+on_exit() {
+  local status=$?
+  if ! $restored; then (require_device && restore_defaults) || true; fi
+  exit "$status"
+}
+trap on_exit EXIT
 
 # wait_log's output goes to files, not $(...): its LOG_MATCH_EPOCH must reach
 # this shell for log_after_match.
@@ -45,9 +60,6 @@ flutter_log >"$out/after_launch.txt"
 services_dump >"$out/services.txt"
 ! service_present || die "the service is started after launch"
 
-"$DEVICE_DIR/ui_tap.sh" resetParams
-wait_log 'FSETTINGS saved' 10 >/dev/null
-log_after_match
-"$DEVICE_DIR/ui_tap.sh" timer-0
-wait_log 'FSETTINGS saved' 10 >/dev/null
+restore_defaults
+restored=true
 say PASS

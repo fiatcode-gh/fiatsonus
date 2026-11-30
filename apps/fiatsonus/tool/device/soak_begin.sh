@@ -17,6 +17,7 @@ if keyguard_showing; then die "the keyguard is up; unlock the phone"; fi
 a shell logcat -G 16M
 a shell logcat -c
 start_app
+timer_off
 echo "TAP PLAY NOW"
 wait_log 'FSTATE phase=playing' 120
 sleep 20

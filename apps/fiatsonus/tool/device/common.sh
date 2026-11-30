@@ -97,6 +97,16 @@ log_after_match() {
   LOG_SINCE=$(awk -v t="$LOG_MATCH_EPOCH" 'BEGIN { printf "%.3f", t + 0.001 }')
 }
 
+# Sets the sleep timer to Off from the main screen and waits for the write.
+# The choice is stored, so a run that plays must not inherit an earlier one.
+timer_off() {
+  mark_log &&
+    "$DEVICE_DIR/ui_tap.sh" timer-0 &&
+    wait_log 'FSETTINGS saved .*"timerMinutes":0[,}]' 10 >/dev/null &&
+    log_after_match &&
+    say "sleep timer set to Off"
+}
+
 services_dump() { a shell dumpsys activity services "$PKG" | tr -d '\r'; }
 
 # Whether the app's AudioService is a started foreground service.

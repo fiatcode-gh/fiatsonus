@@ -45,6 +45,7 @@ a shell logcat -G 16M
 a shell logcat -c
 wake_unlock
 start_app
+timer_off
 "$DEVICE_DIR/ui_tap.sh" Play
 wait_log 'FSTATE phase=playing' 15
 sleep 20

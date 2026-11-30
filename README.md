@@ -68,7 +68,9 @@ checks.
 From `apps/fiatsonus`, with one phone on adb. Installs need a touch on the
 phone (Play's install check); the scripts print `TOUCH THE PHONE NOW` and
 retry once a minute for up to 30 minutes. Performance numbers count only
-from release builds.
+from release builds. The sleep-timer choice is stored, so the scripts that
+play (`play.sh`, `screen_off_run.sh`, `soak_begin.sh`, `transient_check.sh`,
+`stop_loop.sh`) first set it to Off on the main screen.
 
 - `tool/device/install.sh [--profile]`: builds the release (or profile) APK,
   installs it and grants the notification permission.
@@ -127,14 +129,14 @@ from release builds.
   checks the notification's title and "until" time, then turns the screen off
   and forces Doze; after the countdown and the 60 s fade, judges the run with
   `timer_judge.dart`, checks the stop left nothing behind and sets the timer
-  back to Off.
+  back to Off, which an early exit also tries.
 - `dart tool/device/timer_judge.dart --seconds <n> <log>`: judges a
   sleep-timer run from a `logcat -v epoch -s flutter:I` log (countdown, stop,
   60 s fade, clean FSTAT) into a `RESULT` line and `PASS`/`FAIL`.
 - `tool/device/settings_check.sh <outdir>`: changes the timer and a slider,
   force-stops and relaunches the app, and checks the settings survived, that
   nothing plays on its own and no service is started; then restores the
-  defaults.
+  defaults, which an early exit also tries.
 - `integration_test/sink_smoke_test.dart`: the engine isolate plays the
   waterfall through the soloud sink.
 - `integration_test/playback_flow_test.dart`: the app plays the waterfall

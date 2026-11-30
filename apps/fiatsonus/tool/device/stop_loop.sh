@@ -40,6 +40,7 @@ for ((n = 1; n <= count; n++)); do
   if $need_start; then
     wake_unlock
     start_app
+    timer_off
     need_start=false
   fi
   mark_log

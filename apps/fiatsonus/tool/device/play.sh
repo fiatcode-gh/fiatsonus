@@ -9,5 +9,6 @@ require_device
 mark_log
 wake_unlock
 start_app
+timer_off
 "$DEVICE_DIR/ui_tap.sh" Play
 wait_log 'FSTATE phase=playing' 15

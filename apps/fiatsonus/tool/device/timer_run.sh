@@ -4,7 +4,8 @@
 # and forces Doze (battery unplugged in software). After the countdown and the
 # 60 s timer fade it judges the flutter log with timer_judge.dart, checks the
 # service, the notification and the wake lock are gone and sets the timer back
-# to Off. Doze and the battery are restored on every exit. Exits with the
+# to Off. Doze and the battery are restored on every exit, and an exit before
+# the timer is back to Off tries to set it (best effort). Exits with the
 # judge's status.
 # Usage: tool/device/timer_run.sh <outdir>
 set -euo pipefail
@@ -18,7 +19,17 @@ restore_power() {
   a shell dumpsys deviceidle unforce >/dev/null 2>&1 || true
   a shell dumpsys battery reset >/dev/null 2>&1 || true
 }
-trap restore_power EXIT
+
+timer_reset=false
+on_exit() {
+  local status=$?
+  restore_power
+  if ! $timer_reset; then
+    (require_device && wake_unlock && start_app && timer_off) || true
+  fi
+  exit "$status"
+}
+trap on_exit EXIT
 
 a shell logcat -G 16M
 a shell logcat -c
@@ -70,8 +81,6 @@ restore_power
 
 wake_unlock
 start_app
-mark_log
-"$DEVICE_DIR/ui_tap.sh" timer-0
-wait_log 'FSETTINGS saved' 10
-say "timer set back to Off"
+timer_off
+timer_reset=true
 exit "$status"
