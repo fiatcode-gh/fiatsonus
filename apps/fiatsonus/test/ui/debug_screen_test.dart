@@ -19,7 +19,6 @@ final class _Rig {
       requestNotificationPermission: () async {},
       clearPlaybackNotification: () async {},
       soundscapeId: _scape,
-      title: 'Waterfall',
       log: (_) {},
     );
   }

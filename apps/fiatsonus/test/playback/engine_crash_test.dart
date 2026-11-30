@@ -33,7 +33,6 @@ void main() {
       requestNotificationPermission: () async {},
       clearPlaybackNotification: () async {},
       soundscapeId: 'waterfall',
-      title: 'Waterfall',
       log: (_) {},
     );
 

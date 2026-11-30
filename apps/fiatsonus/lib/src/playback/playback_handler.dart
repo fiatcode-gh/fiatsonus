@@ -9,11 +9,12 @@ import '../engine/engine_log.dart';
 import '../engine/engine_protocol.dart';
 import '../engine/engine_stats.dart';
 import 'audio_focus.dart';
+import 'soundscape_names.dart';
 
 /// Where playback is, as the media session sees it.
 enum PlaybackPhase { idle, playing, interrupted, stopping }
 
-/// The media session of one soundscape (PLAN 4.6, 4.7).
+/// The media session of the selected soundscape (PLAN 4.6, 4.7).
 ///
 /// The user's intent is reconciled with the phase by one loop at a time;
 /// engine and focus events move the phase in between. The handler only
@@ -25,12 +26,11 @@ final class PlaybackHandler extends BaseAudioHandler {
     required this._requestNotificationPermission,
     required this._clearPlaybackNotification,
     required String soundscapeId,
-    required String title,
     this._log = logLine,
   }) : _engine = engine,
        _focus = focus,
-       _id = soundscapeId {
-    mediaItem.add(MediaItem(id: soundscapeId, title: title));
+       _soundscapeId = ValueNotifier(soundscapeId) {
+    mediaItem.add(_mediaItem());
     playbackState.add(
       PlaybackState(processingState: AudioProcessingState.idle),
     );
@@ -42,7 +42,7 @@ final class PlaybackHandler extends BaseAudioHandler {
   final AudioFocus _focus;
   final Future<void> Function() _requestNotificationPermission;
   final Future<void> Function() _clearPlaybackNotification;
-  final String _id;
+  final ValueNotifier<String> _soundscapeId;
   final void Function(String line) _log;
 
   final ValueNotifier<PlaybackPhase> _phase = ValueNotifier(PlaybackPhase.idle);
@@ -60,6 +60,7 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// A focus request is in flight; [_begin] owns its outcome.
   bool _focusPending = false;
 
+  ValueListenable<String> get soundscapeId => _soundscapeId;
   ValueListenable<PlaybackPhase> get phase => _phase;
   ValueListenable<EngineStats?> get stats => _stats;
   ValueListenable<String?> get lastError => _lastError;
@@ -71,7 +72,16 @@ final class PlaybackHandler extends BaseAudioHandler {
   }
 
   void setParam(String paramId, double value) =>
-      _engine.setParam(_id, paramId, value);
+      _engine.setParam(_soundscapeId.value, paramId, value);
+
+  /// Selects the soundscape the next play starts. Refused (false) unless
+  /// playback is idle with no play pending, so the engine is never asked
+  /// to stop an id it did not start. The id is not validated here.
+  bool selectSoundscape(String id) {
+    if (_phase.value != PlaybackPhase.idle || _want) return false;
+    _soundscapeId.value = id;
+    return true;
+  }
 
   @override
   Future<void> play() {
@@ -136,6 +146,7 @@ final class PlaybackHandler extends BaseAudioHandler {
       return;
     }
     _setPhase(PlaybackPhase.playing);
+    _lastError.value = null;
     playbackState.add(
       playbackState.value.copyWith(
         processingState: AudioProcessingState.ready,
@@ -143,7 +154,15 @@ final class PlaybackHandler extends BaseAudioHandler {
         controls: [MediaControl.stop],
       ),
     );
+    // Published only while the service is in the foreground: a metadata
+    // change after it left re-posts a stale notification.
+    mediaItem.add(_mediaItem());
     _startEngine();
+  }
+
+  MediaItem _mediaItem() {
+    final id = _soundscapeId.value;
+    return MediaItem(id: id, title: soundscapeName(id));
   }
 
   void _end(PlaybackPhase from) {
@@ -151,7 +170,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     if (from == PlaybackPhase.interrupted && !_engineRunning) {
       _finish();
     } else {
-      _engine.stop(_id, fade: kStopFade);
+      _engine.stop(_soundscapeId.value, fade: kStopFade);
     }
   }
 
@@ -174,7 +193,7 @@ final class PlaybackHandler extends BaseAudioHandler {
 
   void _startEngine() {
     _engineRunning = true;
-    _engine.start(_id, fade: kPlayFade);
+    _engine.start(_soundscapeId.value, fade: kPlayFade);
   }
 
   void _setPhase(PlaybackPhase phase) {
@@ -208,7 +227,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     switch (change) {
       case FocusChange.lossTransient when phase == PlaybackPhase.playing:
         _setPhase(PlaybackPhase.interrupted);
-        _engine.stop(_id, fade: kInterruptFade);
+        _engine.stop(_soundscapeId.value, fade: kInterruptFade);
         playbackState.add(
           playbackState.value.copyWith(
             processingState: AudioProcessingState.buffering,

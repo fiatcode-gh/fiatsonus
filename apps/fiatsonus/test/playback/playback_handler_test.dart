@@ -9,78 +9,34 @@ import 'package:fiatsonus/src/playback/audio_focus.dart';
 import 'package:fiatsonus/src/playback/playback_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/fake_audio_focus.dart';
-import '../support/fake_engine_client.dart';
+import '../support/playback_rig.dart';
 
 const _scape = 'waterfall';
 
-/// A [PlaybackHandler] wired to fakes, with everything it does recorded.
-final class _Rig {
-  _Rig({
-    bool echoState = false,
-    bool asyncFocus = false,
-    Future<void> Function()? permission,
-  }) : engine = FakeEngineClient(echoState: echoState),
-       focus = FakeAudioFocus(asyncRequest: asyncFocus) {
-    handler = PlaybackHandler(
-      engine: engine,
-      focus: focus,
-      requestNotificationPermission:
-          permission ??
-          () async {
-            permissionRequests++;
-          },
-      clearPlaybackNotification: () async {
-        notificationClears.add(handler.playbackState.value.processingState);
-      },
-      soundscapeId: _scape,
-      title: 'Waterfall',
-      log: log.add,
-    );
-  }
-
-  final FakeEngineClient engine;
-  final FakeAudioFocus focus;
-  final List<String> log = [];
-  int permissionRequests = 0;
-
-  /// The processing state at each `clearPlaybackNotification` call.
-  final List<AudioProcessingState> notificationClears = [];
-  late final PlaybackHandler handler;
-
-  PlaybackPhase get phase => handler.phase.value;
-  PlaybackState get state => handler.playbackState.value;
-
-  Future<void> engineState(bool playing) async {
-    engine.push(EngineStateChanged(playing: playing));
-    await pumpEventQueue();
-  }
-
-  Future<void> focusChange(FocusChange change) async {
-    focus.push(change);
-    await pumpEventQueue();
-  }
-
-  /// Plays, then lets the engine report that it opened the sink.
-  Future<void> playing() async {
-    await handler.play();
-    await engineState(true);
-  }
+/// Every `mediaItem` event after subscribing, the replayed current one
+/// excluded.
+Future<List<MediaItem?>> _newMediaItems(PlaybackRig rig) async {
+  final items = <MediaItem?>[];
+  rig.handler.mediaItem.listen(items.add);
+  await pumpEventQueue();
+  items.clear();
+  return items;
 }
 
 void main() {
   test('construction publishes the media item and an idle state', () {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     expect(rig.handler.mediaItem.value?.id, _scape);
     expect(rig.handler.mediaItem.value?.title, 'Waterfall');
     expect(rig.state.processingState, AudioProcessingState.idle);
     expect(rig.state.playing, isFalse);
     expect(rig.phase, PlaybackPhase.idle);
+    expect(rig.handler.soundscapeId.value, _scape);
   });
 
   test('play asks permission, takes focus and starts the engine', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     await rig.handler.play();
 
@@ -101,7 +57,7 @@ void main() {
     ('pause', (PlaybackHandler h) => h.pause()),
   ]) {
     test('$name fades out, then goes idle once the engine stops', () async {
-      final rig = _Rig();
+      final rig = PlaybackRig();
       await rig.playing();
 
       await end(rig.handler);
@@ -133,7 +89,7 @@ void main() {
   test(
     'a transient loss interrupts with the intent kept and a gain resumes',
     () async {
-      final rig = _Rig();
+      final rig = PlaybackRig();
       await rig.playing();
       final states = <PlaybackState>[];
       rig.handler.playbackState.listen(states.add);
@@ -170,7 +126,7 @@ void main() {
   );
 
   test('playing turns false only together with idle', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     final states = <PlaybackState>[];
     rig.handler.playbackState.listen(states.add);
 
@@ -190,7 +146,7 @@ void main() {
   });
 
   test('a gain without an interruption does nothing', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
 
     await rig.focusChange(FocusChange.gain);
@@ -200,7 +156,7 @@ void main() {
   });
 
   test('a transient loss while idle does nothing', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     await rig.focusChange(FocusChange.lossTransient);
     await rig.focusChange(FocusChange.gain);
@@ -211,7 +167,7 @@ void main() {
   });
 
   test('a permanent loss while playing ends playback', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
 
     await rig.focusChange(FocusChange.lossPermanent);
@@ -228,7 +184,7 @@ void main() {
   });
 
   test('a permanent loss while interrupted and stopped ends at once', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
     await rig.focusChange(FocusChange.lossTransient);
     await rig.engineState(false);
@@ -243,7 +199,7 @@ void main() {
 
   test('a permanent loss while interrupted and still fading waits for the '
       'engine', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
     await rig.focusChange(FocusChange.lossTransient);
 
@@ -257,7 +213,7 @@ void main() {
   });
 
   test('denied focus stays idle and reports the error', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     rig.focus.grant = false;
 
     await rig.handler.play();
@@ -270,7 +226,7 @@ void main() {
   });
 
   test('play while stopping resumes and ignores the late stop', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
     await rig.handler.stop();
 
@@ -287,8 +243,8 @@ void main() {
   });
 
   group('a replay whose focus request is pending when the stop completes', () {
-    Future<_Rig> stopping() async {
-      final rig = _Rig();
+    Future<PlaybackRig> stopping() async {
+      final rig = PlaybackRig();
       await rig.playing();
       await rig.handler.stop();
       rig.focus.gate = Completer<void>();
@@ -379,7 +335,7 @@ void main() {
   });
 
   test('an engine error while playing goes idle', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     await rig.playing();
 
     rig.engine.push(const EngineError('sink failed'));
@@ -393,7 +349,7 @@ void main() {
   });
 
   test('stats events reach the stats listenable', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
     const stats = EngineStats(
       playMicros: 1,
       renderMicros: 2,
@@ -413,7 +369,7 @@ void main() {
   });
 
   test('setParam forwards to the engine for the soundscape', () {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     rig.handler.setParam('flow', 0.25);
 
@@ -422,7 +378,7 @@ void main() {
 
   for (final count in [100, 101]) {
     test('$count fast toggles settle on the final intent', () async {
-      final rig = _Rig(echoState: true, asyncFocus: true);
+      final rig = PlaybackRig(echoState: true, asyncFocus: true);
       final random = Random(count);
 
       for (var i = 0; i < count; i++) {
@@ -446,7 +402,7 @@ void main() {
   }
 
   test('permission is asked once across three plays', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     for (var i = 0; i < 3; i++) {
       await rig.playing();
@@ -459,7 +415,9 @@ void main() {
   });
 
   test('a failing permission request does not block playback', () async {
-    final rig = _Rig(permission: () async => throw StateError('no channel'));
+    final rig = PlaybackRig(
+      permission: () async => throw StateError('no channel'),
+    );
 
     await rig.handler.play();
 
@@ -468,7 +426,7 @@ void main() {
   });
 
   test('each phase change logs one FSTATE line', () async {
-    final rig = _Rig();
+    final rig = PlaybackRig();
 
     await rig.playing();
     await rig.focusChange(FocusChange.lossTransient);
@@ -483,5 +441,110 @@ void main() {
       'FSTATE phase=stopping',
       'FSTATE phase=idle',
     ]);
+  });
+
+  group('selectSoundscape', () {
+    test('while idle switches the id without a media item event', () async {
+      final rig = PlaybackRig();
+      final items = await _newMediaItems(rig);
+
+      expect(rig.handler.selectSoundscape('ocean'), isTrue);
+      await pumpEventQueue();
+
+      expect(rig.handler.soundscapeId.value, 'ocean');
+      expect(items, isEmpty);
+    });
+
+    test('the next play starts and names the selected soundscape', () async {
+      final rig = PlaybackRig();
+      rig.handler.selectSoundscape('ocean');
+
+      await rig.handler.play();
+
+      expect(rig.engine.calls, [
+        (op: 'start', soundscapeId: 'ocean', fade: kPlayFade),
+      ]);
+      expect(rig.handler.mediaItem.value?.id, 'ocean');
+      expect(rig.handler.mediaItem.value?.title, 'ocean');
+    });
+
+    test('setParam goes to the selected soundscape', () {
+      final rig = PlaybackRig();
+      rig.handler.selectSoundscape('ocean');
+
+      rig.handler.setParam('flow', 0.25);
+
+      expect(rig.engine.params, [('ocean', 'flow', 0.25)]);
+    });
+
+    for (final (name, reach) in <(String, Future<void> Function(PlaybackRig))>[
+      ('playing', (rig) => rig.playing()),
+      (
+        'interrupted',
+        (rig) async {
+          await rig.playing();
+          await rig.focusChange(FocusChange.lossTransient);
+        },
+      ),
+      (
+        'stopping',
+        (rig) async {
+          await rig.playing();
+          await rig.handler.stop();
+        },
+      ),
+    ]) {
+      test('is refused while $name', () async {
+        final rig = PlaybackRig();
+        await reach(rig);
+        expect(rig.phase.name, name);
+
+        expect(rig.handler.selectSoundscape('ocean'), isFalse);
+        expect(rig.handler.soundscapeId.value, _scape);
+      });
+    }
+
+    test('is refused while a play waits for focus', () async {
+      final rig = PlaybackRig();
+      rig.focus.gate = Completer<void>();
+      final play = rig.handler.play();
+      await pumpEventQueue();
+      expect(rig.phase, PlaybackPhase.idle);
+
+      expect(rig.handler.selectSoundscape('ocean'), isFalse);
+      expect(rig.handler.soundscapeId.value, _scape);
+
+      rig.focus.gate!.complete();
+      await play;
+      expect(rig.engine.calls.single.soundscapeId, _scape);
+    });
+  });
+
+  test('every play publishes the media item again', () async {
+    final rig = PlaybackRig();
+    final items = await _newMediaItems(rig);
+
+    for (var i = 0; i < 2; i++) {
+      await rig.playing();
+      await rig.handler.stop();
+      await rig.engineState(false);
+    }
+
+    expect(
+      [for (final item in items) (item?.id, item?.title)],
+      [(_scape, 'Waterfall'), (_scape, 'Waterfall')],
+    );
+  });
+
+  test('a granted play clears the last error', () async {
+    final rig = PlaybackRig();
+    rig.focus.grant = false;
+    await rig.handler.play();
+    expect(rig.handler.lastError.value, 'Audio focus denied');
+
+    rig.focus.grant = true;
+    await rig.handler.play();
+
+    expect(rig.handler.lastError.value, isNull);
   });
 }

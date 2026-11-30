@@ -30,7 +30,6 @@ Future<void> main() async {
       requestNotificationPermission: requestNotificationPermission,
       clearPlaybackNotification: clearPlaybackNotification,
       soundscapeId: _scapeId,
-      title: 'Waterfall',
     ),
     // androidStopForegroundOnPause: `playing` turning false is the only
     // signal audio_service has for leaving the foreground and releasing its
