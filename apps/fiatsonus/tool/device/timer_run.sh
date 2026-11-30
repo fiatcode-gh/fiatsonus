@@ -2,11 +2,13 @@
 # Sets the sleep timer to 15 min from the main screen, plays, checks the
 # notification reads "Waterfall" / "until <clock>", then turns the screen off
 # and forces Doze (battery unplugged in software). After the countdown and the
-# 60 s timer fade it judges the flutter log with timer_judge.dart, checks the
-# service, the notification and the wake lock are gone and sets the timer back
-# to Off. Doze and the battery are restored on every exit, and an exit before
-# the timer is back to Off tries to set it (best effort). Exits with the
-# judge's status.
+# 60 s timer fade it judges the flutter log with timer_judge.dart, saves
+# `dumpsys power`, checks the service, the notification and the wake lock are
+# gone and sets the timer back to Off. Doze and the battery are restored on
+# every exit. An exit before the timer is back to Off tries to set it (best
+# effort), except a failed clean-stop check: that leaves the app as it is so
+# the leftover service, notification or wake lock can be inspected. Exits with
+# the judge's status.
 # Usage: tool/device/timer_run.sh <outdir>
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
@@ -21,10 +23,14 @@ restore_power() {
 }
 
 timer_reset=false
+checking_clean=false
 on_exit() {
   local status=$?
   restore_power
-  if ! $timer_reset; then
+  if $checking_clean; then
+    say "the app is left as it is for inspection; the sleep timer is still 15 min"
+    say "reset it with the phone unlocked: FIATSONUS_SERIAL=$SERIAL $DEVICE_DIR/ui_tap.sh timer-0"
+  elif ! $timer_reset; then
     (require_device && wake_unlock && start_app && timer_off) || true
   fi
   exit "$status"
@@ -76,7 +82,10 @@ dart "$DEVICE_DIR/timer_judge.dart" --seconds 900 "$out/flutter.txt" |
 
 services_dump >"$out/services_after.txt"
 notification_excerpt >"$out/notification_after.txt"
+a shell dumpsys power | tr -d '\r' >"$out/power_after.txt"
+checking_clean=true
 assert_stopped_clean
+checking_clean=false
 restore_power
 
 wake_unlock

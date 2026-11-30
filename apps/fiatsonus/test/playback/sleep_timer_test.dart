@@ -326,6 +326,20 @@ void main() {
       );
     }
 
+    for (final loss in [FocusChange.lossTransient, FocusChange.lossPermanent]) {
+      test('${loss.name} during a user stop fade sends nothing more', () async {
+        final rig = await _rig(sleepTimer: _min30);
+        await rig.playing();
+
+        await rig.handler.stop();
+        await rig.focusChange(loss);
+
+        expect(rig.engine.calls.last.fade, kStopFade);
+        expect(rig.engine.ops, ['start', 'stop']);
+        expect(rig.phase, PlaybackPhase.stopping);
+      });
+    }
+
     test('play during the timer fade resumes with a fresh countdown', () async {
       final rig = await _rig(sleepTimer: _min30);
       await rig.playing();

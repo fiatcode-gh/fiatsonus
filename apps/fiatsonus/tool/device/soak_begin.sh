@@ -16,6 +16,7 @@ if keyguard_showing; then die "the keyguard is up; unlock the phone"; fi
 
 a shell logcat -G 16M
 a shell logcat -c
+wake_unlock
 start_app
 timer_off
 echo "TAP PLAY NOW"
