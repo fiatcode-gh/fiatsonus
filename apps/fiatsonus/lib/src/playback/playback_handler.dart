@@ -356,6 +356,12 @@ final class PlaybackHandler extends BaseAudioHandler {
               phase == PlaybackPhase.interrupted:
         _want = false;
         unawaited(_reconcile());
+      // A call or alarm must not play over the timer's long fade; the
+      // user's intent is already off, so a later gain does not resume.
+      case FocusChange.lossTransient || FocusChange.lossPermanent
+          when phase == PlaybackPhase.stopping && _timerEnding:
+        _timerEnding = false;
+        _engine.stop(_soundscapeId.value, fade: kInterruptFade);
       case _:
         break;
     }

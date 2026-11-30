@@ -292,6 +292,40 @@ void main() {
       });
     }
 
+    for (final loss in [FocusChange.lossTransient, FocusChange.lossPermanent]) {
+      test(
+        '${loss.name} during the timer fade stops with the interrupt fade',
+        () async {
+          final rig = await _rig(sleepTimer: _min30);
+          await rig.playing();
+          await _advance(rig, _min30);
+
+          await rig.focusChange(loss);
+
+          expect(rig.engine.calls.last, (
+            op: 'stop',
+            soundscapeId: _scape,
+            fade: kInterruptFade,
+          ));
+          expect(rig.engine.ops, ['start', 'stop', 'stop']);
+
+          await rig.engineState(false);
+
+          expect(rig.phase, PlaybackPhase.idle);
+          expect(rig.state.playing, isFalse);
+          expect(rig.state.processingState, AudioProcessingState.idle);
+          expect(rig.notificationClears, [AudioProcessingState.idle]);
+          expect(rig.handler.sleepTimerEnd.value, isNull);
+          expect(rig.clock.activeTimers, 0);
+          expect(rig.handler.sleepTimer.value, _min30);
+
+          await rig.focusChange(FocusChange.gain);
+          expect(rig.phase, PlaybackPhase.idle);
+          expect(rig.engine.ops, ['start', 'stop', 'stop']);
+        },
+      );
+    }
+
     test('play during the timer fade resumes with a fresh countdown', () async {
       final rig = await _rig(sleepTimer: _min30);
       await rig.playing();
