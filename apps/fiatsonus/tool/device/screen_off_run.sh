@@ -21,6 +21,26 @@ minutes=$1
 out=$(outdir "$2")
 require_device
 
+# battery_snapshot <dir> [snapshot.sh args]: wakefulness.txt plus a snapshot,
+# retaken whole (up to 3 times) when wireless adb drops mid-capture; it does
+# drop for seconds when the phone dozes. A later snapshot only moves the window
+# edge, which the report takes from the snapshot's own clock.
+battery_snapshot() {
+  local dir=$1 try
+  shift
+  for try in 1 2 3; do
+    wait_reachable 900
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    if wakefulness >"$dir/wakefulness.txt" && [ -s "$dir/wakefulness.txt" ] &&
+      "$DEVICE_DIR/snapshot.sh" "$dir" "$@"; then
+      return 0
+    fi
+    say "snapshot $(basename "$dir") failed (try $try); retaking"
+  done
+  die "snapshot $(basename "$dir") failed 3 times"
+}
+
 a shell logcat -G 16M
 a shell logcat -c
 wake_unlock
@@ -33,15 +53,10 @@ if $battery_run; then
   for ((i = 0; i < 10; i++)); do screen_asleep && break; sleep 1; done
   screen_asleep || die "the screen did not turn off"
   sleep 60
-  mkdir -p "$out/t0"
-  wakefulness >"$out/t0/wakefulness.txt"
-  "$DEVICE_DIR/snapshot.sh" "$out/t0"
+  battery_snapshot "$out/t0"
   say "screen off for $minutes min"
   sleep $((minutes * 60))
-  wait_reachable 900
-  mkdir -p "$out/t1"
-  wakefulness >"$out/t1/wakefulness.txt"
-  "$DEVICE_DIR/snapshot.sh" "$out/t1" --battery-stats
+  battery_snapshot "$out/t1" --battery-stats
   report_args=(--battery-run --min-battery-window $((minutes * 60)))
 else
   "$DEVICE_DIR/snapshot.sh" "$out/t0"
