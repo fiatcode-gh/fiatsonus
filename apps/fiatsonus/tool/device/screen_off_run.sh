@@ -2,11 +2,20 @@
 # Plays through the app's own Play button, turns the screen off for
 # <minutes>, measures, then stops from the app and checks the service and the
 # notification are gone. Exits with report.dart's status.
-# Usage: tool/device/screen_off_run.sh <minutes> <outdir>
+# With --battery-run the window is the screen-off span instead: t0 60 s after
+# the screen reports Asleep or Dozing, t1 after <minutes> and before anything
+# wakes the screen, each with the power manager's wakefulness.txt, and the
+# report judges the run's charge-counter drain (report.dart --battery-run).
+# Usage: tool/device/screen_off_run.sh [--battery-run] <minutes> <outdir>
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
-[ $# -eq 2 ] || die "usage: screen_off_run.sh <minutes> <outdir>"
+battery_run=false
+if [ "${1:-}" = --battery-run ]; then
+  battery_run=true
+  shift
+fi
+[ $# -eq 2 ] || die "usage: screen_off_run.sh [--battery-run] <minutes> <outdir>"
 minutes=$1
 [[ $minutes =~ ^[0-9]+$ ]] && [ "$minutes" -gt 0 ] || die "minutes must be a positive integer"
 out=$(outdir "$2")
@@ -19,14 +28,32 @@ start_app
 "$DEVICE_DIR/ui_tap.sh" Play
 wait_log 'FSTATE phase=playing' 15
 sleep 20
-"$DEVICE_DIR/snapshot.sh" "$out/t0"
-a shell input keyevent KEYCODE_SLEEP
-say "screen off for $minutes min"
-sleep $((minutes * 60))
-"$DEVICE_DIR/snapshot.sh" "$out/t1"
+if $battery_run; then
+  a shell input keyevent KEYCODE_SLEEP
+  for ((i = 0; i < 10; i++)); do screen_asleep && break; sleep 1; done
+  screen_asleep || die "the screen did not turn off"
+  sleep 60
+  mkdir -p "$out/t0"
+  wakefulness >"$out/t0/wakefulness.txt"
+  "$DEVICE_DIR/snapshot.sh" "$out/t0"
+  say "screen off for $minutes min"
+  sleep $((minutes * 60))
+  wait_reachable 900
+  mkdir -p "$out/t1"
+  wakefulness >"$out/t1/wakefulness.txt"
+  "$DEVICE_DIR/snapshot.sh" "$out/t1" --battery-stats
+  report_args=(--battery-run --min-battery-window $((minutes * 60)))
+else
+  "$DEVICE_DIR/snapshot.sh" "$out/t0"
+  a shell input keyevent KEYCODE_SLEEP
+  say "screen off for $minutes min"
+  sleep $((minutes * 60))
+  "$DEVICE_DIR/snapshot.sh" "$out/t1"
+  report_args=()
+fi
 
 status=0
-dart "$DEVICE_DIR/report.dart" --t0 "$out/t0" --t1 "$out/t1" --expect-foreground |
+dart "$DEVICE_DIR/report.dart" --t0 "$out/t0" --t1 "$out/t1" --expect-foreground "${report_args[@]}" |
   tee "$out/report.txt" || status=$?
 
 wake_unlock

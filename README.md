@@ -76,6 +76,18 @@ from release builds.
   report, stop and check that the service is gone.
 - `tool/device/soak_begin.sh <outdir>` and `tool/device/soak_end.sh <outdir>`:
   the two halves of the one-hour unplugged soak with the battery window.
+- `tool/device/screen_off_run.sh --battery-run <minutes> <outdir>`: the same
+  run with a screen-off window (t0 60 s after the screen turns off, t1 before
+  it wakes); the report adds the run's charge-counter drain and its
+  screen-off and unplugged proof (`report.dart --battery-run`).
+- `tool/device/battery_begin.sh <outdir> [--check-only]`,
+  `tool/device/battery_run.sh <outdir> <minutes> <A|S|B> <apk>` and
+  `tool/device/battery_end.sh <outdir> <apk>`: one unplugged battery session
+  over wireless adb (`FIATSONUS_SERIAL` set to the wireless name): check the
+  conditions and wait for the unplug; install a build and measure one
+  screen-off run; wait for the replug and reinstall a build.
+- `dart tool/device/battery_decide.dart <run-dir>...`: means, spreads and unit
+  2c's decision rule over battery runs.
 - `tool/device/call_watch.sh <outdir>`: watches a long interruption pause and
   resume playback with the service in the foreground.
 - `tool/device/transient_check.sh <outdir>`: causes short focus losses with

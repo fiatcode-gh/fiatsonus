@@ -198,3 +198,79 @@ outdir() {
   mkdir -p "$1"
   (cd "$1" && pwd)
 }
+
+# The battery level in percent from `dumpsys battery`.
+battery_level() {
+  local dump
+  dump=$(a shell dumpsys battery | tr -d '\r')
+  awk '$1 == "level:" { print $2; exit }' <<<"$dump"
+}
+
+require_battery_at_least() {
+  local pct=$1 level
+  level=$(battery_level)
+  [[ $level =~ ^[0-9]+$ ]] || die "cannot read the battery level"
+  [ "$level" -ge "$pct" ] || die "battery at $level %, charge it to at least $pct %"
+}
+
+# Whether any power source (AC, USB, wireless, dock) powers the phone.
+battery_powered() {
+  local dump
+  dump=$(a shell dumpsys battery | tr -d '\r')
+  grep -Eq '^[[:space:]]*(AC|USB|Wireless|Dock) powered: true[[:space:]]*$' <<<"$dump"
+}
+
+# The first mWakefulness= line of `dumpsys power`.
+wakefulness() {
+  local dump
+  dump=$(a shell dumpsys power | tr -d '\r')
+  grep -m 1 'mWakefulness=' <<<"$dump" || true
+}
+
+# Whether the screen is off: wakefulness Asleep or Dozing.
+screen_asleep() {
+  grep -Eq 'mWakefulness=(Asleep|Dozing)([[:space:]]|$)' <<<"$(wakefulness)"
+}
+
+# wait_reachable <seconds>: polls every 10 s until adb sees the phone again
+# (wireless adb may drop while the phone dozes).
+wait_reachable() {
+  local seconds=$1 waited=0
+  until [ "$(adb -s "$SERIAL" get-state 2>/dev/null || true)" = device ]; do
+    [ "$waited" -lt "$seconds" ] || die "phone $SERIAL unreachable for $seconds s"
+    sleep 10
+    waited=$((waited + 10))
+  done
+}
+
+require_wireless_serial() {
+  [[ $SERIAL == *_adb-tls-connect._tcp* || $SERIAL == *:* ]] ||
+    die "FIATSONUS_SERIAL=$SERIAL is not a wireless adb serial; set it to the name 'adb devices' lists for wireless debugging"
+}
+
+# The phone's local clock, the clock of batterystats history stamps.
+device_local() { a shell "date '+%Y-%m-%d %H:%M:%S'" | tr -d '\r'; }
+
+# The sha256 of the installed APK of $PKG, computed on the phone.
+installed_apk_sha256() {
+  local paths path
+  paths=$(a shell pm path "$PKG" | tr -d '\r')
+  path=$(awk 'NR == 1 { sub(/^package:/, ""); print }' <<<"$paths")
+  [ -n "$path" ] || die "$PKG is not installed"
+  a shell sha256sum "$path" | tr -d '\r' | awk '{ print $1 }'
+}
+
+# install_checked <apk>: installs <apk>, grants the notification permission
+# and checks the phone holds exactly that file. Prints only the two hash
+# lines on stdout (the install's own output goes to stderr) so callers can
+# record them.
+install_checked() {
+  local apk=$1 host dev
+  install_apk "$apk" >&2
+  a shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >&2
+  host=$(sha256sum "$apk" | awk '{ print $1 }')
+  dev=$(installed_apk_sha256)
+  [ "$dev" = "$host" ] || die "installed APK $dev is not $apk ($host)"
+  echo "apk_sha256=$host"
+  echo "device_apk_sha256=$dev"
+}

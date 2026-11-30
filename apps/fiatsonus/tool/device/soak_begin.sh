@@ -11,9 +11,7 @@ set -euo pipefail
 out=$(outdir "$1")
 require_device
 
-level=$(a shell dumpsys battery | tr -d '\r' | awk '$1 == "level:" { print $2; exit }')
-[[ $level =~ ^[0-9]+$ ]] || die "cannot read the battery level"
-[ "$level" -ge 40 ] || die "battery at $level %, charge it to at least 40 %"
+require_battery_at_least 40
 if keyguard_showing; then die "the keyguard is up; unlock the phone"; fi
 
 a shell logcat -G 16M
