@@ -9,10 +9,22 @@ import '../engine/engine_log.dart';
 import '../engine/engine_protocol.dart';
 import '../engine/engine_stats.dart';
 import 'audio_focus.dart';
+import 'clock.dart';
+import 'sleep_timer.dart';
 import 'soundscape_names.dart';
 
 /// Where playback is, as the media session sees it.
 enum PlaybackPhase { idle, playing, interrupted, stopping }
+
+bool _platformUses24HourFormat() =>
+    PlatformDispatcher.instance.alwaysUse24HourFormat;
+
+Duration _checkChoice(Duration choice) {
+  if (!kSleepTimerChoices.contains(choice)) {
+    throw ArgumentError.value(choice, 'choice', 'not a sleep-timer choice');
+  }
+  return choice;
+}
 
 /// The media session of the selected soundscape (PLAN 4.6, 4.7).
 ///
@@ -26,11 +38,15 @@ final class PlaybackHandler extends BaseAudioHandler {
     required this._requestNotificationPermission,
     required this._clearPlaybackNotification,
     required String soundscapeId,
+    Duration sleepTimer = Duration.zero,
+    this._clock = const SystemClock(),
+    this._use24HourFormat = _platformUses24HourFormat,
     this._log = logLine,
   }) : _engine = engine,
        _focus = focus,
-       _soundscapeId = ValueNotifier(soundscapeId) {
-    mediaItem.add(_mediaItem());
+       _soundscapeId = ValueNotifier(soundscapeId),
+       _sleepTimer = ValueNotifier(_checkChoice(sleepTimer)) {
+    _publish();
     playbackState.add(
       PlaybackState(processingState: AudioProcessingState.idle),
     );
@@ -43,6 +59,10 @@ final class PlaybackHandler extends BaseAudioHandler {
   final Future<void> Function() _requestNotificationPermission;
   final Future<void> Function() _clearPlaybackNotification;
   final ValueNotifier<String> _soundscapeId;
+  final ValueNotifier<Duration> _sleepTimer;
+  final ValueNotifier<DateTime?> _sleepTimerEnd = ValueNotifier(null);
+  final Clock _clock;
+  final bool Function() _use24HourFormat;
   final void Function(String line) _log;
 
   final ValueNotifier<PlaybackPhase> _phase = ValueNotifier(PlaybackPhase.idle);
@@ -60,10 +80,22 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// A focus request is in flight; [_begin] owns its outcome.
   bool _focusPending = false;
 
+  /// The running countdown; exists only while playing or interrupted.
+  Timer? _countdown;
+
+  /// The countdown ended from playing and the engine got [kTimerFade].
+  bool _timerEnding = false;
+
   ValueListenable<String> get soundscapeId => _soundscapeId;
   ValueListenable<PlaybackPhase> get phase => _phase;
   ValueListenable<EngineStats?> get stats => _stats;
   ValueListenable<String?> get lastError => _lastError;
+
+  /// The sleep-timer choice; `Duration.zero` is Off.
+  ValueListenable<Duration> get sleepTimer => _sleepTimer;
+
+  /// When the running countdown ends, or null without one.
+  ValueListenable<DateTime?> get sleepTimerEnd => _sleepTimerEnd;
 
   /// Flips the user's intent.
   void toggle() {
@@ -83,6 +115,25 @@ final class PlaybackHandler extends BaseAudioHandler {
     return true;
   }
 
+  /// Stores the timer [choice]. While playing or interrupted it also
+  /// re-arms the countdown from now (Off cancels it) and republishes the
+  /// media item; otherwise the next play counts from its start.
+  void setSleepTimer(Duration choice) {
+    _sleepTimer.value = _checkChoice(choice);
+    final phase = _phase.value;
+    if (!_want ||
+        (phase != PlaybackPhase.playing &&
+            phase != PlaybackPhase.interrupted)) {
+      return;
+    }
+    if (choice == Duration.zero) {
+      _cancelCountdown();
+    } else {
+      _arm();
+    }
+    _publish();
+  }
+
   @override
   Future<void> play() {
     _want = true;
@@ -96,6 +147,11 @@ final class PlaybackHandler extends BaseAudioHandler {
   @override
   Future<void> stop() {
     _want = false;
+    // A user stop must not wait out the timer's long fade.
+    if (_timerEnding && _phase.value == PlaybackPhase.stopping) {
+      _timerEnding = false;
+      _engine.stop(_soundscapeId.value, fade: kStopFade);
+    }
     return _reconcile();
   }
 
@@ -146,6 +202,7 @@ final class PlaybackHandler extends BaseAudioHandler {
       return;
     }
     _setPhase(PlaybackPhase.playing);
+    _timerEnding = false;
     _lastError.value = null;
     playbackState.add(
       playbackState.value.copyWith(
@@ -154,23 +211,73 @@ final class PlaybackHandler extends BaseAudioHandler {
         controls: [MediaControl.stop],
       ),
     );
+    _arm();
     // Published only while the service is in the foreground: a metadata
     // change after it left re-posts a stale notification.
-    mediaItem.add(_mediaItem());
+    _publish();
     _startEngine();
   }
 
-  MediaItem _mediaItem() {
+  void _publish() {
     final id = _soundscapeId.value;
-    return MediaItem(id: id, title: soundscapeName(id));
+    final end = _sleepTimerEnd.value;
+    mediaItem.add(
+      MediaItem(
+        id: id,
+        title: soundscapeName(id),
+        artist: end == null ? null : 'until ${_clockText(end)}',
+      ),
+    );
+  }
+
+  String _clockText(DateTime time) =>
+      formatClockTime(time, use24HourFormat: _use24HourFormat());
+
+  /// Starts a fresh countdown from now for the current choice.
+  void _arm() {
+    _countdown?.cancel();
+    _countdown = null;
+    final choice = _sleepTimer.value;
+    if (choice == Duration.zero) {
+      _sleepTimerEnd.value = null;
+      return;
+    }
+    final end = _clock.now().add(choice);
+    _sleepTimerEnd.value = end;
+    _countdown = _clock.startTimer(choice, _onCountdownEnd);
+    _log('FTIMER arm s=${choice.inSeconds} until=${_clockText(end)}');
+  }
+
+  void _cancelCountdown() {
+    final countdown = _countdown;
+    if (countdown != null) {
+      countdown.cancel();
+      _countdown = null;
+      _log('FTIMER cancel');
+    }
+    _sleepTimerEnd.value = null;
+  }
+
+  void _onCountdownEnd() {
+    _countdown = null;
+    _log('FTIMER end');
+    _sleepTimerEnd.value = null;
+    if (!_want) return;
+    _want = false;
+    _timerEnding = _phase.value == PlaybackPhase.playing;
+    unawaited(_reconcile());
   }
 
   void _end(PlaybackPhase from) {
+    _cancelCountdown();
     _setPhase(PlaybackPhase.stopping);
     if (from == PlaybackPhase.interrupted && !_engineRunning) {
       _finish();
     } else {
-      _engine.stop(_soundscapeId.value, fade: kStopFade);
+      _engine.stop(
+        _soundscapeId.value,
+        fade: _timerEnding ? kTimerFade : kStopFade,
+      );
     }
   }
 
@@ -180,6 +287,8 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// while the flag is set, so audio_service's cancel can be lost;
   /// [_clearPlaybackNotification] cancels it again once the flag is gone.
   void _finish() {
+    _timerEnding = false;
+    _cancelCountdown();
     _setPhase(PlaybackPhase.idle);
     playbackState.add(
       playbackState.value.copyWith(

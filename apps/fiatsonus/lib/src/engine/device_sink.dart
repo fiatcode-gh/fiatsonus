@@ -15,6 +15,9 @@ const Duration kStopFade = Duration(milliseconds: 3000);
 /// Fade of an audio-focus interruption.
 const Duration kInterruptFade = Duration(milliseconds: 200);
 
+/// Fade at the end of the sleep timer.
+const Duration kTimerFade = Duration(seconds: 60);
+
 /// An [AudioSink] on a real output. `write` waits for the package's demand,
 /// then hands the chunk over. Its future completes from the event queue.
 abstract interface class DeviceSink implements AudioSink {
