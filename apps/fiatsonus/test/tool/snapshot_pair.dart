@@ -21,14 +21,32 @@ String timeTxt({
     'epoch_ms=$epochMs\nuptime_s=$uptimeS\n'
     '${local == null ? '' : 'local=$local\n'}';
 
-/// `battery.txt` of the fixture with its `Charge counter` and `level` set.
-String batteryTxt({required int chargeCounter, required int level}) =>
-    fixture('battery.txt')
-        .replaceFirst(
-          'Charge counter: 5010642',
-          'Charge counter: $chargeCounter',
-        )
-        .replaceFirst('  level: 90', '  level: $level');
+/// `battery.txt` of the fixture with its `Charge counter` and `level` set,
+/// and `AC powered` set to [powered] when given.
+String batteryTxt({
+  required int chargeCounter,
+  required int level,
+  bool? powered,
+}) {
+  final text = fixture('battery.txt')
+      .replaceFirst('Charge counter: 5010642', 'Charge counter: $chargeCounter')
+      .replaceFirst('  level: 90', '  level: $level');
+  return powered == null
+      ? text
+      : text.replaceFirst('AC powered: true', 'AC powered: $powered');
+}
+
+/// [batteryTxt] without any `<source> powered:` line.
+String batteryTxtWithoutPowered({
+  required int chargeCounter,
+  required int level,
+}) => batteryTxt(
+  chargeCounter: chargeCounter,
+  level: level,
+).split('\n').where((line) => !line.contains(' powered: ')).join('\n');
+
+/// `wakefulness.txt` as the battery-run script writes it.
+String wakefulnessTxt(String value) => '  mWakefulness=$value\n';
 
 /// The t0 snapshot of a passing pair: playing for 20 s, AudioFlinger already
 /// counting 2 underruns on the app's track (only differences matter).
@@ -109,9 +127,62 @@ Report reportOf(
   Map<String, String> t0,
   Map<String, String> t1, {
   bool battery = false,
+  bool batteryRun = false,
   bool expectForeground = false,
+  int minBatteryWindowSeconds = 3600,
 }) => buildReport(
   Snapshot('t0', t0),
   Snapshot('t1', t1),
-  ReportOptions(battery: battery, expectForeground: expectForeground),
+  ReportOptions(
+    battery: battery,
+    batteryRun: batteryRun,
+    expectForeground: expectForeground,
+    minBatteryWindowSeconds: minBatteryWindowSeconds,
+  ),
 );
+
+/// The phone's local clock at t0 and t1 of a battery-run pair: 600 s apart,
+/// like `epoch_ms`.
+const kRunLocal0 = '2026-11-21 12:00:00';
+const kRunLocal1 = '2026-11-21 12:10:00';
+
+/// The battery history of a passing battery-run pair: unplugged with the
+/// screen off before t0, a charge 10 s before t0 and 20 s before t1, and a
+/// `+screen` after t1.
+const kRunHistory = [
+  '11-21 11:59:50.000 090 status=discharging plug=none charge=4000 -screen',
+  '11-21 12:09:40.000 090 charge=3980',
+  '11-21 12:10:30.000 090 +screen',
+];
+
+/// The t0 snapshot of a passing battery-run pair: unplugged, asleep.
+Map<String, String> batteryRunT0() => passingT0()
+  ..['time.txt'] = timeTxt(
+    epochMs: kEpoch0,
+    uptimeS: '1000.00',
+    local: kRunLocal0,
+  )
+  ..['battery.txt'] = batteryTxt(
+    chargeCounter: 4000500,
+    level: 90,
+    powered: false,
+  )
+  ..['wakefulness.txt'] = wakefulnessTxt('Asleep');
+
+/// The t1 snapshot of a passing battery-run pair: 20.0 mAh off the charge
+/// counter in 600 s, still unplugged and asleep, with [history] as the
+/// battery history.
+Map<String, String> batteryRunT1({List<String> history = kRunHistory}) =>
+    passingT1()
+      ..['time.txt'] = timeTxt(
+        epochMs: kEpoch1,
+        uptimeS: '1600.00',
+        local: kRunLocal1,
+      )
+      ..['battery.txt'] = batteryTxt(
+        chargeCounter: 3980500,
+        level: 90,
+        powered: false,
+      )
+      ..['wakefulness.txt'] = wakefulnessTxt('Asleep')
+      ..['batterystats_history.txt'] = historyOf(history);

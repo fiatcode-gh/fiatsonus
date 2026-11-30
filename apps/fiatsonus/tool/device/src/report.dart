@@ -1,5 +1,6 @@
 import 'audio_flinger.dart';
 import 'battery_history.dart';
+import 'battery_state.dart';
 import 'fstat.dart';
 import 'proc_stat.dart';
 import 'time_in_state.dart';
@@ -16,14 +17,21 @@ class Snapshot {
 class ReportOptions {
   const ReportOptions({
     this.battery = false,
+    this.batteryRun = false,
     this.expectForeground = false,
     this.maxRenderRatio = 0.05,
     this.minBatteryWindowSeconds = 3600,
   });
 
   final bool battery;
+
+  /// Judge the run's own window `[t0, t1]` from the charge counter instead
+  /// of the battery history's unplugged window; excludes [battery].
+  final bool batteryRun;
   final bool expectForeground;
   final double maxRenderRatio;
+
+  /// The shortest battery window, unplugged or run, in seconds.
   final int minBatteryWindowSeconds;
 }
 
@@ -56,6 +64,11 @@ Report buildReport(Snapshot t0, Snapshot t1, ReportOptions options) =>
 /// Seconds an `FSTAT` line may lag its snapshot before logcat is taken to
 /// have lost lines or playback to have stopped.
 const _maxFstatAgeSeconds = 30;
+
+/// How far each history charge may lag its snapshot for the cross-check,
+/// and the cross-check's fixed tolerance (PLAN D6).
+const _maxHistoryLagSeconds = 120;
+const _historyToleranceMah = 2;
 
 class _ReportBuilder {
   _ReportBuilder(this.t0, this.t1, this.options);
@@ -120,6 +133,7 @@ class _ReportBuilder {
       }
     }
     if (options.battery) _battery(time0, time1);
+    if (options.batteryRun) _batteryRun(time0, time1, wall);
     return Report(results, _cpuLine(renderPct), failures);
   }
 
@@ -368,8 +382,8 @@ class _ReportBuilder {
       }
     }
 
-    final battery0 = _parse(t0, 'battery.txt', _parseBattery);
-    final battery1 = _parse(t1, 'battery.txt', _parseBattery);
+    final battery0 = _parse(t0, 'battery.txt', parseBatteryState);
+    final battery1 = _parse(t1, 'battery.txt', parseBatteryState);
     if (battery0 != null && battery1 != null) {
       results['battery_counter_mah'] =
           ((battery0.chargeCounterUah - battery1.chargeCounterUah) / 1000)
@@ -377,6 +391,153 @@ class _ReportBuilder {
       results['battery_counter_level_drop'] =
           '${battery0.level - battery1.level}';
     }
+  }
+
+  /// The run's own window `[t0, t1]`: charge-counter drain over `wall_s`,
+  /// and the proof that the phone stayed unplugged with the screen off.
+  void _batteryRun(_Time? time0, _Time? time1, double? wall) {
+    final battery0 = _parse(t0, 'battery.txt', parseBatteryState);
+    final battery1 = _parse(t1, 'battery.txt', parseBatteryState);
+    double? counterMah;
+    double? mahPerHour;
+    if (battery0 != null && battery1 != null) {
+      final mah =
+          (battery0.chargeCounterUah - battery1.chargeCounterUah) / 1000;
+      counterMah = mah;
+      results['battery_counter_mah'] = mah.toStringAsFixed(1);
+      results['battery_counter_level_drop'] =
+          '${battery0.level - battery1.level}';
+      if (wall != null) {
+        mahPerHour = mah * 3600 / wall;
+        results['battery_run_hours'] = (wall / 3600).toStringAsFixed(3);
+        results['battery_counter_mah_per_h'] = mahPerHour.toStringAsFixed(2);
+      }
+      if (mah <= 0) {
+        failures.add(
+          'charge counter did not fall (${mah.toStringAsFixed(1)} mAh)',
+        );
+      }
+      final (v0, v1) = (battery0.voltageMv, battery1.voltageMv);
+      if (v0 != null && v1 != null) results['battery_voltage_mv'] = '$v0,$v1';
+      final (c0, c1) = (battery0.tenthsC, battery1.tenthsC);
+      if (c0 != null && c1 != null) {
+        results['battery_temp_c'] =
+            '${(c0 / 10).toStringAsFixed(1)},${(c1 / 10).toStringAsFixed(1)}';
+      }
+    }
+    final min = options.minBatteryWindowSeconds;
+    if (wall != null && wall < min) {
+      failures.add('battery window ${wall.toStringAsFixed(0)} s < $min s');
+    }
+
+    for (final (snapshot, state) in [(t0, battery0), (t1, battery1)]) {
+      if (state == null) continue;
+      if (state.powered == null) {
+        failures.add('no powered state in ${snapshot.label}/battery.txt');
+      } else if (state.powered!) {
+        failures.add('phone powered at ${snapshot.label}');
+      }
+    }
+    final (p0, p1) = (battery0?.powered, battery1?.powered);
+    if (p0 != null && p1 != null) results['powered'] = '$p0,$p1';
+
+    final wake0 = _parse(t0, 'wakefulness.txt', _parseWakefulness);
+    final wake1 = _parse(t1, 'wakefulness.txt', _parseWakefulness);
+    if (wake0 != null && wake1 != null) {
+      results['wakefulness'] = '$wake0,$wake1';
+    }
+    for (final (snapshot, wake) in [(t0, wake0), (t1, wake1)]) {
+      if (wake != null && wake != 'Asleep' && wake != 'Dozing') {
+        failures.add('wakefulness $wake at ${snapshot.label}');
+      }
+    }
+
+    final local0 = _local(t0, time0);
+    final local1 = _local(t1, time1);
+    final history = t1.files['batterystats_history.txt'];
+    if (history == null) {
+      failures.add('t1/batterystats_history.txt missing');
+      return;
+    }
+    if (local0 == null || local1 == null) return;
+    final window = findRunWindow(history, t0: local0, t1: local1);
+    if (window.stale) {
+      failures.add('battery history is stale or on another clock');
+    }
+    final plugAtT0 = window.plugAtT0;
+    if (plugAtT0 == null) {
+      failures.add('no plug state at or before t0 in the battery history');
+    } else if (plugAtT0 != 'none') {
+      failures.add('plug=$plugAtT0 in the battery history at t0');
+    }
+    for (final plug in window.plugInRun.toSet()) {
+      failures.add('plug=$plug in the battery history inside the run');
+    }
+
+    final screenOn = window.screenOnAtT0;
+    results['screen_t0'] = switch (screenOn) {
+      null => 'unknown',
+      true => 'on',
+      false => 'off',
+    };
+    if (screenOn == null) {
+      failures.add('no screen state at or before t0 in the battery history');
+    } else if (screenOn) {
+      failures.add('screen on at t0 in the battery history');
+    }
+    results['screen_on_events'] = '${window.screenOnEvents}';
+    results['screen_doze_events'] = '${window.screenDozeEvents}';
+    if (window.screenOnEvents > 0) {
+      failures.add('+screen inside the run (${window.screenOnEvents})');
+    }
+
+    results['battery_history_check'] = _historyCheck(
+      window,
+      local0,
+      local1,
+      counterMah,
+      mahPerHour,
+    );
+  }
+
+  /// Records the history's charge drop and its lags behind t0 and t1, and
+  /// judges it against the charge counter when both lags are at most
+  /// [_maxHistoryLagSeconds]: `agrees`, `disagrees` (a fail reason) or
+  /// `not_covered`.
+  String _historyCheck(
+    RunWindow window,
+    DateTime local0,
+    DateTime local1,
+    double? counterMah,
+    double? mahPerHour,
+  ) {
+    final (h0, h1) = (window.chargeAtT0Mah, window.chargeAtT1Mah);
+    final (s0, s1) = (window.chargeAtT0Stamp, window.chargeAtT1Stamp);
+    if (h0 == null || h1 == null || s0 == null || s1 == null) {
+      return 'not_covered';
+    }
+    double secondsBetween(DateTime from, DateTime to) =>
+        to.difference(from).inMicroseconds / 1e6;
+    final historyMah = h0 - h1;
+    final lag0 = secondsBetween(s0, local0);
+    final lag1 = secondsBetween(s1, local1);
+    results['battery_history_mah'] = '$historyMah';
+    results['battery_history_lag_s'] =
+        '${lag0.toStringAsFixed(1)},${lag1.toStringAsFixed(1)}';
+    if (lag0 > _maxHistoryLagSeconds ||
+        lag1 > _maxHistoryLagSeconds ||
+        counterMah == null ||
+        mahPerHour == null) {
+      return 'not_covered';
+    }
+    final tolerance = _historyToleranceMah + mahPerHour * (lag0 + lag1) / 3600;
+    if ((historyMah - counterMah).abs() <= tolerance) return 'agrees';
+    failures.add(
+      'battery history disagrees: $historyMah mAh against counter '
+      '${counterMah.toStringAsFixed(1)} mAh, tolerance '
+      '${tolerance.toStringAsFixed(1)} mAh',
+    );
+    return 'disagrees';
   }
 
   /// The phone's local clock of a snapshot; its absence is a fail reason.
@@ -434,23 +595,10 @@ _Time _parseTime(String text) {
   );
 }
 
-final _chargeCounter = RegExp(
-  r'^\s*Charge counter: (\d+)\s*$',
-  multiLine: true,
-);
-final _batteryLevel = RegExp(r'^\s*level: (\d+)\s*$', multiLine: true);
-
-/// `Charge counter` (µAh) and `level` (%) of `dumpsys battery`.
-({int chargeCounterUah, int level}) _parseBattery(String text) {
-  final counter = _chargeCounter.firstMatch(text);
-  final level = _batteryLevel.firstMatch(text);
-  if (counter == null) throw FormatException('no Charge counter', text);
-  if (level == null) throw FormatException('no level', text);
-  return (
-    chargeCounterUah: int.parse(counter.group(1)!),
-    level: int.parse(level.group(1)!),
-  );
-}
+/// The first `mWakefulness=` value of `dumpsys power`.
+String _parseWakefulness(String text) =>
+    RegExp(r'mWakefulness=(\w+)').firstMatch(text)?.group(1) ??
+    (throw FormatException('no mWakefulness=', text));
 
 final _serviceRecord = RegExp(r'^\s*\* ServiceRecord\{');
 final _audioService = RegExp(r'/\S*AudioService[\s}]');

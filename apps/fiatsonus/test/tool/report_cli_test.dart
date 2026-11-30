@@ -41,6 +41,14 @@ void main() {
       'lots',
     ]);
     final noDir = await runReport(['--t0', '${tmp.path}/a', '--t1', tmp.path]);
+    final bothBattery = await runReport([
+      '--t0',
+      tmp.path,
+      '--t1',
+      tmp.path,
+      '--battery',
+      '--battery-run',
+    ]);
     final badWindows = [
       for (final window in ['0', '-5', '1.5', 'long'])
         await runReport([
@@ -57,6 +65,7 @@ void main() {
     expect(unknown.exitCode, 64, reason: '${unknown.stderr}');
     expect(badRatio.exitCode, 64, reason: '${badRatio.stderr}');
     expect(noDir.exitCode, 64, reason: '${noDir.stderr}');
+    expect(bothBattery.exitCode, 64, reason: '${bothBattery.stderr}');
     for (final result in badWindows) {
       expect(result.exitCode, 64, reason: '${result.stderr}');
     }
@@ -80,6 +89,27 @@ void main() {
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
     final lines = (result.stdout as String).trim().split('\n');
     expect(lines, contains('RESULT battery_mah=340'));
+    expect(lines.last, 'PASS');
+  });
+
+  test('a passing battery-run pair exits 0 and prints PASS last', () async {
+    final t0 = writeSnapshot('t0', batteryRunT0());
+    final t1 = writeSnapshot('t1', batteryRunT1());
+
+    final result = await runReport([
+      '--t0',
+      t0,
+      '--t1',
+      t1,
+      '--battery-run',
+      '--min-battery-window',
+      '600',
+      '--expect-foreground',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+    final lines = (result.stdout as String).trim().split('\n');
+    expect(lines, contains('RESULT battery_counter_mah_per_h=120.00'));
     expect(lines.last, 'PASS');
   });
 

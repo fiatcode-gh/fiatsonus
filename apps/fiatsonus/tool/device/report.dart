@@ -1,8 +1,14 @@
 // Turns two device snapshots into measured results and a verdict.
 //
-// Usage: dart tool/device/report.dart --t0 <dir> --t1 <dir> [--battery]
-//        [--expect-foreground] [--max-render-ratio 0.05]
-//        [--min-battery-window 3600]
+// Usage: dart tool/device/report.dart --t0 <dir> --t1 <dir>
+//        [--battery | --battery-run] [--expect-foreground]
+//        [--max-render-ratio 0.05] [--min-battery-window 3600]
+//
+// --battery judges the battery history's unplugged window between the
+// snapshots; --battery-run judges the run's own window [t0, t1] from the
+// charge counter, with the unplugged and screen-off proof of each snapshot's
+// battery.txt and wakefulness.txt and of t1's battery history. The two
+// exclude each other. --min-battery-window bounds either window.
 //
 // Prints one `RESULT key=value` line per result, one `CPU` line (the render
 // ratio against --max-render-ratio), then `PASS` or
@@ -14,14 +20,15 @@ import 'dart:io';
 import 'src/report.dart';
 
 const _usage =
-    'usage: dart tool/device/report.dart --t0 <dir> --t1 <dir> [--battery] '
-    '[--expect-foreground] [--max-render-ratio 0.05] '
-    '[--min-battery-window 3600]';
+    'usage: dart tool/device/report.dart --t0 <dir> --t1 <dir> '
+    '[--battery | --battery-run] [--expect-foreground] '
+    '[--max-render-ratio 0.05] [--min-battery-window 3600]';
 
 void main(List<String> args) {
   String? t0;
   String? t1;
   var battery = false;
+  var batteryRun = false;
   var expectForeground = false;
   var maxRenderRatio = 0.05;
   var minBatteryWindow = 3600;
@@ -37,6 +44,8 @@ void main(List<String> args) {
         t1 = value();
       case '--battery':
         battery = true;
+      case '--battery-run':
+        batteryRun = true;
       case '--expect-foreground':
         expectForeground = true;
       case '--max-render-ratio':
@@ -61,12 +70,16 @@ void main(List<String> args) {
     }
   }
   if (t0 == null || t1 == null) _usageError('--t0 and --t1 are required');
+  if (battery && batteryRun) {
+    _usageError('--battery and --battery-run exclude each other');
+  }
 
   final report = buildReport(
     _readSnapshot('t0', t0),
     _readSnapshot('t1', t1),
     ReportOptions(
       battery: battery,
+      batteryRun: batteryRun,
       expectForeground: expectForeground,
       maxRenderRatio: maxRenderRatio,
       minBatteryWindowSeconds: minBatteryWindow,

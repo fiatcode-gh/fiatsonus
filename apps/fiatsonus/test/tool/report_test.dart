@@ -390,6 +390,291 @@ void main() {
     });
   });
 
+  group('battery run', () {
+    Report runReport(
+      Map<String, String> t0,
+      Map<String, String> t1, {
+      int minBatteryWindowSeconds = 600,
+    }) => reportOf(
+      t0,
+      t1,
+      batteryRun: true,
+      expectForeground: true,
+      minBatteryWindowSeconds: minBatteryWindowSeconds,
+    );
+
+    Report withHistory(List<String> history) =>
+        runReport(batteryRunT0(), batteryRunT1(history: history));
+
+    test('a passing pair', () {
+      final report = runReport(batteryRunT0(), batteryRunT1());
+
+      expect(report.failures, isEmpty);
+      final plain = reportOf(
+        passingT0(),
+        passingT1(),
+        expectForeground: true,
+      ).results;
+      final battery = {
+        for (final MapEntry(:key, :value) in report.results.entries)
+          if (!plain.containsKey(key)) key: value,
+      };
+      expect(battery, {
+        'battery_counter_mah': '20.0',
+        'battery_counter_level_drop': '0',
+        'battery_run_hours': '0.167',
+        'battery_counter_mah_per_h': '120.00',
+        'battery_voltage_mv': '4306,4306',
+        'battery_temp_c': '27.0,27.0',
+        'powered': 'false,false',
+        'wakefulness': 'Asleep,Asleep',
+        'screen_t0': 'off',
+        'screen_on_events': '0',
+        'screen_doze_events': '0',
+        'battery_history_mah': '20',
+        'battery_history_lag_s': '10.0,20.0',
+        'battery_history_check': 'agrees',
+      });
+      expect(battery.keys.toList(), [
+        'battery_counter_mah',
+        'battery_counter_level_drop',
+        'battery_run_hours',
+        'battery_counter_mah_per_h',
+        'battery_voltage_mv',
+        'battery_temp_c',
+        'powered',
+        'wakefulness',
+        'screen_t0',
+        'screen_on_events',
+        'screen_doze_events',
+        'battery_history_mah',
+        'battery_history_lag_s',
+        'battery_history_check',
+      ]);
+      expect(report.results, isNot(contains('battery_window')));
+      expect(report.results, isNot(contains('battery_mah')));
+      for (final MapEntry(:key, :value) in plain.entries) {
+        expect(report.results[key], value, reason: key);
+      }
+      expect(
+        report.results.keys.take(plain.length).toList(),
+        plain.keys.toList(),
+      );
+    });
+
+    test('a phone powered at t0 fails', () {
+      final t0 = batteryRunT0()
+        ..['battery.txt'] = batteryTxt(
+          chargeCounter: 4000500,
+          level: 90,
+          powered: true,
+        );
+
+      final report = runReport(t0, batteryRunT1());
+
+      expect(report.failures, ['phone powered at t0']);
+      expect(report.results['powered'], 'true,false');
+    });
+
+    test('no powered state at t1 fails', () {
+      final t1 = batteryRunT1()
+        ..['battery.txt'] = batteryTxtWithoutPowered(
+          chargeCounter: 3980500,
+          level: 90,
+        );
+
+      final report = runReport(batteryRunT0(), t1);
+
+      expect(report.failures, ['no powered state in t1/battery.txt']);
+      expect(report.results, isNot(contains('powered')));
+    });
+
+    test('an awake phone at t1 fails', () {
+      final t1 = batteryRunT1()..['wakefulness.txt'] = wakefulnessTxt('Awake');
+
+      final report = runReport(batteryRunT0(), t1);
+
+      expect(report.failures, ['wakefulness Awake at t1']);
+      expect(report.results['wakefulness'], 'Asleep,Awake');
+    });
+
+    test('a dozing phone passes', () {
+      final t0 = batteryRunT0()..['wakefulness.txt'] = wakefulnessTxt('Dozing');
+
+      expect(runReport(t0, batteryRunT1()).failures, isEmpty);
+    });
+
+    test('a missing wakefulness.txt fails naming the file', () {
+      final t0 = batteryRunT0()..remove('wakefulness.txt');
+
+      expect(runReport(t0, batteryRunT1()).failures, [
+        't0/wakefulness.txt missing',
+      ]);
+    });
+
+    test('+screen inside the run fails', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 12:05:00.000 090 +screen',
+        '11-21 12:05:10.000 090 -screen',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, ['+screen inside the run (1)']);
+      expect(report.results['screen_on_events'], '1');
+    });
+
+    test('the screen on at t0 fails', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 11:59:55.000 090 +screen',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, ['screen on at t0 in the battery history']);
+      expect(report.results['screen_t0'], 'on');
+    });
+
+    test('no screen state before t0 fails', () {
+      final report = withHistory([
+        '11-21 11:59:50.000 090 status=discharging plug=none charge=4000',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, [
+        'no screen state at or before t0 in the battery history',
+      ]);
+      expect(report.results['screen_t0'], 'unknown');
+    });
+
+    test('+screen_doze is counted, not judged', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 12:05:00.000 090 +screen_doze',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, isEmpty);
+      expect(report.results['screen_doze_events'], '1');
+    });
+
+    test('a plug inside the run fails once per value', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 12:05:00.000 090 plug=usb',
+        '11-21 12:05:10.000 090 plug=none',
+        '11-21 12:05:20.000 090 plug=usb',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, [
+        'plug=usb in the battery history inside the run',
+      ]);
+    });
+
+    test('a plug other than none at t0 fails', () {
+      final report = withHistory([
+        '11-21 11:59:50.000 090 status=discharging plug=ac charge=4000 '
+            '-screen',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, ['plug=ac in the battery history at t0']);
+    });
+
+    test('no plug state before t0 fails', () {
+      final report = withHistory([
+        '11-21 11:59:50.000 090 status=discharging charge=4000 -screen',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, [
+        'no plug state at or before t0 in the battery history',
+      ]);
+    });
+
+    test('a history charge beyond the tolerance disagrees', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 12:09:40.000 090 charge=3970',
+      ]);
+
+      expect(report.failures, [
+        'battery history disagrees: 30 mAh against counter 20.0 mAh, '
+            'tolerance 3.0 mAh',
+      ]);
+      expect(report.results['battery_history_check'], 'disagrees');
+    });
+
+    test('a history charge at the tolerance agrees', () {
+      final report = withHistory([
+        kRunHistory[0],
+        '11-21 12:09:40.000 090 charge=3977',
+      ]);
+
+      expect(report.failures, isEmpty);
+      expect(report.results['battery_history_mah'], '23');
+      expect(report.results['battery_history_check'], 'agrees');
+    });
+
+    test('a history charge 180 s before t0 is not covered', () {
+      final report = withHistory([
+        '11-21 11:57:00.000 090 status=discharging plug=none charge=4000 '
+            '-screen',
+        kRunHistory[1],
+      ]);
+
+      expect(report.failures, isEmpty);
+      expect(report.results['battery_history_mah'], '20');
+      expect(report.results['battery_history_lag_s'], '180.0,20.0');
+      expect(report.results['battery_history_check'], 'not_covered');
+    });
+
+    test('a stale history fails', () {
+      final report = withHistory([
+        '11-21 11:59:59.000 090 status=discharging plug=none charge=4000 '
+            '-screen',
+      ]);
+
+      expect(report.failures, ['battery history is stale or on another clock']);
+    });
+
+    test('a missing history fails', () {
+      final t1 = batteryRunT1()..remove('batterystats_history.txt');
+
+      final report = runReport(batteryRunT0(), t1);
+
+      expect(report.failures, ['t1/batterystats_history.txt missing']);
+      expect(report.results, isNot(contains('battery_history_check')));
+    });
+
+    test('a charge counter that rose fails', () {
+      final t1 = batteryRunT1()
+        ..['battery.txt'] = batteryTxt(
+          chargeCounter: 4001500,
+          level: 90,
+          powered: false,
+        );
+
+      final report = runReport(batteryRunT0(), t1);
+
+      expect(
+        report.failures,
+        contains('charge counter did not fall (-1.0 mAh)'),
+      );
+    });
+
+    test('a window shorter than the minimum fails', () {
+      final report = runReport(
+        batteryRunT0(),
+        batteryRunT1(),
+        minBatteryWindowSeconds: 900,
+      );
+
+      expect(report.failures, ['battery window 600 s < 900 s']);
+    });
+  });
+
   group('engine thread residency', () {
     const residencyKeys = [
       'engine_thread',
