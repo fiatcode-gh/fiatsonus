@@ -459,7 +459,7 @@ The decision stands. The contract judges the final head's 10-minute run, and the
   - On a change, flush the queued audio and render fresh with a short crossfade. There is no state rollback: the soundscape has no audible timeline.
   - Fades take the same path.
   - flutter_soloud's flush support is unverified. `resetPullBufferStream` exists in 5.3.1 and clears the queued audio (read in source, not exercised). It also resets the counters behind `getPullBufferTimeRange`, which the sink's lead measure reads.
-- **Battery drain over an hour is the real metric** beside `render_ratio_pct`. The spike's charge figure is an estimate that cannot see idle states or wakeups.
+- **Battery drain over an hour is the real metric** beside `render_ratio_pct`. The spike's charge figure is an estimate that cannot see idle states or wakeups. Unit 2c measured it: see [battery-measurement.md](battery-measurement.md).
 - No native core was measured.
 - No low-end phone was measured. A slower phone would cost more.
 - The allowed ideas under "Not tried (stopped)" remain untried.

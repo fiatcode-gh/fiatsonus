@@ -27,6 +27,14 @@ platforms). Engine CPU over 10 minutes screen off went from 17.31 % to
 core. See
 [docs/decisions/engine-profiling.md](docs/decisions/engine-profiling.md).
 
+Unit 2c (battery-measurement): the phone's screen-off playback drain was
+measured from its charge counter, in 30-minute runs of today's build against
+a build whose engine renders nothing and replays its own pre-rendered output.
+Today's build drained 90.22 mAh/h, the silent one 86.25 mAh/h: an engine
+share of 4.40 %, too small to read against the runs' spread, which is itself
+under 10 % of the drain, so the decision is no engine work. See
+[docs/decisions/battery-measurement.md](docs/decisions/battery-measurement.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
