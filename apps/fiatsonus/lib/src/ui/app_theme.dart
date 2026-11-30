@@ -28,15 +28,10 @@ abstract final class AppSpace {
   static const double xs = 4;
   static const double s = 8;
   static const double m = 16;
-  static const double l = 24;
-  static const double xl = 32;
 }
 
 /// Component sizes, in dp.
 abstract final class AppSize {
-  /// The smallest touch target (Material and Android guideline).
-  static const double minTouch = 48;
-
   /// The height of the pinned Play/Stop button.
   static const double playButton = 72;
 
