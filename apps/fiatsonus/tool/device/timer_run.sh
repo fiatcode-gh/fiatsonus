@@ -59,14 +59,21 @@ grep -qF "android.text=String (until $end_text)" "$out/notification_playing.txt"
   die "the notification does not read 'until $end_text' (see notification_playing.txt)"
 a shell settings get system time_12_24 | tr -d '\r' >"$out/time_12_24.txt"
 
+# Unplug (in software) before the screen goes off: on this phone a power
+# change wakes the screen, and an unplug after KEYCODE_SLEEP woke it for the
+# whole run.
+a shell dumpsys battery unplug
+sleep 3
 a shell input keyevent KEYCODE_SLEEP
 for ((i = 0; i < 10; i++)); do screen_asleep && break; sleep 1; done
 screen_asleep || die "the screen did not turn off"
-a shell dumpsys battery unplug
 a shell dumpsys deviceidle force-idle
 a shell dumpsys deviceidle get deep | tr -d '\r' >"$out/deviceidle.txt"
 [ "$(cat "$out/deviceidle.txt")" = IDLE ] ||
   die "deviceidle reads '$(cat "$out/deviceidle.txt")', not IDLE"
+sleep 3
+wakefulness >"$out/wakefulness_start.txt"
+screen_asleep || die "the screen woke while entering Doze (see wakefulness_start.txt)"
 say "screen off and forced Doze; the timer ends in 15 min, then a 60 s fade"
 # 900 s countdown + 60 s fade + 60 s margin.
 sleep 1020
