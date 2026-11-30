@@ -40,7 +40,15 @@ void main() {
     await pumpUntil(
       () => find.byKey(const Key('playStop')).evaluate().isNotEmpty,
       const Duration(seconds: 10),
-      'the debug screen',
+      'the main screen',
+    );
+    await tester.longPress(find.byKey(const Key('appTitle')));
+    await pumpUntil(
+      () =>
+          find.byKey(const Key('stats')).evaluate().isNotEmpty &&
+          find.byKey(const Key('playStop')).evaluate().length == 1,
+      const Duration(seconds: 10),
+      'the debug page',
     );
     expect(text('phase'), 'idle');
 

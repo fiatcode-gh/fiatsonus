@@ -1,0 +1,496 @@
+import 'package:fiatsonus/src/engine/engine_protocol.dart';
+import 'package:fiatsonus/src/playback/sleep_timer.dart';
+import 'package:fiatsonus/src/settings/settings.dart';
+import 'package:fiatsonus/src/settings/settings_controller.dart';
+import 'package:fiatsonus/src/ui/app.dart';
+import 'package:fiatsonus_engine/fiatsonus_engine.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/semantics.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../support/fake_settings_store.dart';
+import '../support/playback_rig.dart';
+
+final Map<String, List<ParamSpec>> _twoScapes = {
+  'waterfall': createSoundscape('waterfall')!.params,
+  'ocean': const [ParamSpec('depth', 'Depth', 0.3)],
+};
+
+const String _stored =
+    '{"v":1,"soundscape":"waterfall","timerMinutes":0,'
+    '"params":{"waterfall":{"height":0.8}}}';
+
+/// The app over a [PlaybackRig] and a [FakeSettingsStore], built from
+/// [stored] like `main.dart` does at launch.
+final class _App {
+  _App({Map<String, List<ParamSpec>>? catalog, String stored = _stored})
+    : catalog = catalog ?? _twoScapes {
+    store.stored = stored;
+    final initial = decodeSettings(stored, this.catalog);
+    rig = PlaybackRig(
+      soundscapeId: initial.soundscapeId,
+      sleepTimer: initial.timer,
+    );
+    settings = SettingsController(
+      store: store,
+      catalog: this.catalog,
+      handler: rig.handler,
+      initial: initial,
+      log: (_) {},
+    );
+  }
+
+  final Map<String, List<ParamSpec>> catalog;
+  final FakeSettingsStore store = FakeSettingsStore();
+  late final PlaybackRig rig;
+  late final SettingsController settings;
+
+  /// Pumps the app on a 393 × 780 dp view (the vivo's usable screen).
+  Future<void> pump(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2145);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      FiatsonusApp(
+        handler: rig.handler,
+        settings: settings,
+        sampleRate: 48000,
+        sinkId: 'soloud',
+      ),
+    );
+  }
+
+  /// Taps Play and lets the engine report that it opened the sink.
+  Future<void> play(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('playStop')));
+    await tester.pump();
+    rig.engine.push(const EngineStateChanged(playing: true));
+    await tester.pump();
+  }
+}
+
+Finder _key(String key) => find.byKey(Key(key));
+
+String _text(WidgetTester tester, String key) =>
+    tester.widget<Text>(_key(key)).data!;
+
+ChoiceChip _chip(WidgetTester tester, String key) =>
+    tester.widget<ChoiceChip>(_key(key));
+
+Slider _slider(WidgetTester tester, String id) =>
+    tester.widget<Slider>(_key('param-$id'));
+
+Iterable<String> _keysWithPrefix(String prefix) => find
+    .byWidgetPredicate(
+      (w) => switch (w.key) {
+        ValueKey<String>(:final value) => value.startsWith(prefix),
+        _ => false,
+      },
+    )
+    .evaluate()
+    .map((e) => (e.widget.key! as ValueKey<String>).value);
+
+const String _hint = 'Stop playback to change the soundscape';
+
+void main() {
+  group('soundscape picker', () {
+    testWidgets('lists every catalog soundscape by name, the stored one '
+        'selected', (tester) async {
+      final app = _App();
+      await app.pump(tester);
+
+      expect(_keysWithPrefix('soundscape-'), [
+        'soundscape-waterfall',
+        'soundscape-ocean',
+      ]);
+      expect(
+        find.descendant(
+          of: _key('soundscape-waterfall'),
+          matching: find.text('Waterfall'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _key('soundscape-ocean'),
+          matching: find.text('ocean'),
+        ),
+        findsOneWidget,
+      );
+      expect(_chip(tester, 'soundscape-waterfall').selected, isTrue);
+      expect(_chip(tester, 'soundscape-ocean').selected, isFalse);
+      expect(find.text(_hint), findsNothing);
+    });
+
+    testWidgets('tapping a soundscape while idle switches the sliders', (
+      tester,
+    ) async {
+      final app = _App();
+      await app.pump(tester);
+
+      await tester.tap(_key('soundscape-ocean'));
+      await tester.pump();
+
+      expect(app.settings.soundscapeId, 'ocean');
+      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+      expect(_keysWithPrefix('param-'), ['param-depth']);
+      expect(find.text('Depth'), findsOneWidget);
+      expect(_slider(tester, 'depth').value, 0.3);
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('the chips are disabled with a hint while playing and '
+        'stopping', (tester) async {
+      final app = _App();
+      await app.pump(tester);
+
+      await app.play(tester);
+      for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
+        expect(_chip(tester, key).onSelected, isNull, reason: key);
+      }
+      expect(find.text(_hint), findsOneWidget);
+
+      await tester.tap(_key('playStop'));
+      await tester.pump();
+      expect(app.rig.phase.name, 'stopping');
+      expect(_chip(tester, 'soundscape-ocean').onSelected, isNull);
+      expect(find.text(_hint), findsOneWidget);
+
+      app.rig.engine.push(const EngineStateChanged(playing: false));
+      await tester.pump();
+      expect(_chip(tester, 'soundscape-ocean').onSelected, isNotNull);
+      expect(find.text(_hint), findsNothing);
+    });
+
+    testWidgets('with the real catalog it lists exactly soundscapeIds', (
+      tester,
+    ) async {
+      final app = _App(
+        catalog: {
+          for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+        },
+      );
+      await app.pump(tester);
+
+      expect(_keysWithPrefix('soundscape-'), [
+        for (final id in soundscapeIds) 'soundscape-$id',
+      ]);
+    });
+  });
+
+  group('sliders', () {
+    testWidgets('one slider per param at its stored value with its label', (
+      tester,
+    ) async {
+      final app = _App();
+      await app.pump(tester);
+
+      final specs = _twoScapes['waterfall']!;
+      expect(_keysWithPrefix('param-'), [
+        for (final spec in specs) 'param-${spec.id}',
+      ]);
+      for (final spec in specs) {
+        final slider = _slider(tester, spec.id);
+        expect(slider.value, spec.id == 'height' ? 0.8 : spec.defaultValue);
+        expect(slider.min, 0);
+        expect(slider.max, 1);
+        expect(find.text(spec.label), findsOneWidget);
+      }
+    });
+
+    testWidgets('a drag sends params live and writes once at its end', (
+      tester,
+    ) async {
+      final app = _App();
+      await app.pump(tester);
+      app.rig.engine.params.clear();
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(_key('param-spray')),
+      );
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(40, 0));
+      await tester.pump();
+
+      expect(app.rig.engine.params, hasLength(greaterThanOrEqualTo(2)));
+      for (final (scape, id, _) in app.rig.engine.params) {
+        expect((scape, id), ('waterfall', 'spray'));
+      }
+      expect(app.store.writes, isEmpty);
+
+      await gesture.up();
+      await tester.pump();
+      expect(app.store.writes, hasLength(1));
+      expect(_slider(tester, 'spray').value, app.rig.engine.params.last.$3);
+      expect(app.settings.value('spray'), greaterThan(0.4));
+    });
+
+    testWidgets('slider semantics: label, percent value, increase writes '
+        'once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App();
+      await app.pump(tester);
+
+      // The identifier sits on a container (Android's resource-id); the
+      // slider is its only child node.
+      final container = tester.getSemantics(_key('param-spray'));
+      expect(container.identifier, 'param-spray');
+      final children = <SemanticsNode>[];
+      container.visitChildren((child) {
+        children.add(child);
+        return true;
+      });
+      expect(children, hasLength(1));
+      final node = children.single;
+      expect(
+        node,
+        isSemantics(
+          isSlider: true,
+          label: 'Spray',
+          value: '40 %',
+          hasIncreaseAction: true,
+          hasDecreaseAction: true,
+        ),
+      );
+
+      node.owner!.performAction(node.id, SemanticsAction.increase);
+      await tester.pump();
+      expect(app.settings.value('spray'), greaterThan(0.4));
+      expect(app.store.writes, hasLength(1));
+      semantics.dispose();
+    });
+
+    testWidgets('Reset to defaults restores the defaults and writes once, '
+        'also while playing', (tester) async {
+      final app = _App();
+      await app.pump(tester);
+      await app.play(tester);
+      app.rig.engine.params.clear();
+
+      await tester.tap(_key('resetParams'));
+      await tester.pump();
+
+      final specs = _twoScapes['waterfall']!;
+      for (final spec in specs) {
+        expect(_slider(tester, spec.id).value, spec.defaultValue);
+      }
+      expect(app.rig.engine.params, [
+        for (final spec in specs) ('waterfall', spec.id, spec.defaultValue),
+      ]);
+      expect(app.store.writes, hasLength(1));
+      expect(find.text('Reset to defaults'), findsOneWidget);
+    });
+  });
+
+  group('sleep timer', () {
+    testWidgets('8 chips in order with their labels and spoken labels', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App();
+      await app.pump(tester);
+
+      final keys = [for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}'];
+      expect(_keysWithPrefix('timer-'), keys);
+      Offset? previous;
+      for (final (i, choice) in kSleepTimerChoices.indexed) {
+        final key = keys[i];
+        expect(
+          find.descendant(
+            of: _key(key),
+            matching: find.text(sleepTimerLabel(choice)),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(sleepTimerSemanticsLabel(choice)),
+          findsOneWidget,
+        );
+        final at = tester.getTopLeft(_key(key));
+        if (previous != null) {
+          expect(
+            at.dy > previous.dy ||
+                (at.dy == previous.dy && at.dx > previous.dx),
+            isTrue,
+            reason: '$key comes after the chip before it',
+          );
+        }
+        previous = at;
+      }
+      expect(_chip(tester, 'timer-0').selected, isTrue);
+      expect(_key('timerEnd'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('a choice set while idle starts with playback, then shows '
+        'the end in 24 h', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
+      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+      final app = _App();
+      await app.pump(tester);
+
+      await tester.tap(_key('timer-30'));
+      await tester.pump();
+      expect(_chip(tester, 'timer-30').selected, isTrue);
+      expect(_text(tester, 'timerEnd'), 'Starts with playback');
+      expect(app.store.writes, hasLength(1));
+
+      await app.play(tester);
+      expect(_text(tester, 'timerEnd'), 'Ends at 23:30');
+    });
+
+    testWidgets('the end time follows the 12 h setting', (tester) async {
+      tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
+      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+      final app = _App();
+      await app.pump(tester);
+
+      await tester.tap(_key('timer-30'));
+      await tester.pump();
+      await app.play(tester);
+      expect(_text(tester, 'timerEnd'), 'Ends at 11:30 PM');
+    });
+
+    testWidgets('Off removes the end line', (tester) async {
+      final app = _App();
+      await app.pump(tester);
+      await tester.tap(_key('timer-30'));
+      await tester.pump();
+      await app.play(tester);
+
+      await tester.tap(_key('timer-0'));
+      await tester.pump();
+      expect(_key('timerEnd'), findsNothing);
+      expect(app.rig.handler.sleepTimerEnd.value, isNull);
+    });
+
+    testWidgets('tapping the selected chip sets it again', (tester) async {
+      final app = _App();
+      await app.pump(tester);
+      await tester.tap(_key('timer-15'));
+      await tester.pump();
+
+      await tester.tap(_key('timer-15'));
+      await tester.pump();
+      expect(_chip(tester, 'timer-15').selected, isTrue);
+      expect(app.store.writes, hasLength(2));
+    });
+  });
+
+  testWidgets('status line and Play/Stop follow the phase', (tester) async {
+    final app = _App();
+    await app.pump(tester);
+    expect(_text(tester, 'status'), 'Ready');
+    expect(find.text('Play'), findsOneWidget);
+
+    await app.play(tester);
+    expect(_text(tester, 'status'), 'Playing');
+    expect(find.text('Stop'), findsOneWidget);
+    expect(find.text('Play'), findsNothing);
+
+    app.rig.engine.push(const EngineError('sink failed'));
+    await tester.pump();
+    expect(_text(tester, 'statusError'), 'sink failed');
+  });
+
+  testWidgets('launching with stored settings does not play', (tester) async {
+    final app = _App(
+      stored:
+          '{"v":1,"soundscape":"ocean","timerMinutes":30,'
+          '"params":{"ocean":{"depth":0.9}}}',
+    );
+    await app.pump(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(app.rig.engine.ops, isEmpty);
+    expect(_text(tester, 'status'), 'Ready');
+    expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+    expect(_slider(tester, 'depth').value, 0.9);
+    expect(_text(tester, 'timerEnd'), 'Starts with playback');
+  });
+
+  testWidgets('a long press on the title opens the debug page; back returns', (
+    tester,
+  ) async {
+    final app = _App();
+    await app.pump(tester);
+    expect(_key('stats'), findsNothing);
+
+    await tester.longPress(_key('appTitle'));
+    await tester.pumpAndSettle();
+    expect(_key('stats'), findsOneWidget);
+    expect(_key('playStop'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(_key('stats'), findsNothing);
+    expect(_key('status'), findsOneWidget);
+  });
+
+  testWidgets('the main screen fits 393 × 780 dp without scrolling', (
+    tester,
+  ) async {
+    final app = _App();
+    await app.pump(tester);
+
+    for (final key in [
+      'timer-0',
+      'timer-180',
+      for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
+      'resetParams',
+      'playStop',
+    ]) {
+      expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+    }
+  });
+
+  group('accessibility', () {
+    Future<void> expectGuidelines(WidgetTester tester) async {
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    }
+
+    testWidgets('guidelines pass while idle', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App();
+      await app.pump(tester);
+      await expectGuidelines(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('guidelines pass while playing with a countdown', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App();
+      await app.pump(tester);
+      await tester.tap(_key('timer-30'));
+      await tester.pump();
+      await app.play(tester);
+      expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
+      await expectGuidelines(tester);
+      semantics.dispose();
+    });
+
+    testWidgets('every device-script identifier is in the semantics tree', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App();
+      await app.pump(tester);
+
+      for (final id in [
+        for (final scape in _twoScapes.keys) 'soundscape-$scape',
+        for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
+        for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
+        'resetParams',
+        'playStop',
+      ]) {
+        expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
+      }
+      semantics.dispose();
+    });
+  });
+}

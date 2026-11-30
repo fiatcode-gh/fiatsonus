@@ -9,13 +9,18 @@ import 'src/playback/audio_focus.dart';
 import 'src/playback/notification_permission.dart';
 import 'src/playback/playback_handler.dart';
 import 'src/playback/playback_notification.dart';
+import 'src/settings/settings_controller.dart';
+import 'src/settings/settings_store.dart';
 import 'src/sink/engine_entry.dart';
-import 'src/ui/debug_screen.dart';
-
-const _scapeId = 'waterfall';
+import 'src/ui/app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final catalog = {
+    for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+  };
+  final store = PreferencesSettingsStore();
+  final settings = await loadSettings(store, catalog);
   final engine = await IsolateEngineClient.spawn(
     sampleRate: await _outputSampleRate(),
     seed: DateTime.now().microsecondsSinceEpoch & 0x7fffffff,
@@ -29,7 +34,8 @@ Future<void> main() async {
       focus: focus,
       requestNotificationPermission: requestNotificationPermission,
       clearPlaybackNotification: clearPlaybackNotification,
-      soundscapeId: _scapeId,
+      soundscapeId: settings.soundscapeId,
+      sleepTimer: settings.timer,
     ),
     // androidStopForegroundOnPause: `playing` turning false is the only
     // signal audio_service has for leaving the foreground and releasing its
@@ -43,15 +49,18 @@ Future<void> main() async {
       androidResumeOnClick: false,
     ),
   );
+  final controller = SettingsController(
+    store: store,
+    catalog: catalog,
+    handler: handler,
+    initial: settings,
+  );
   runApp(
-    MaterialApp(
-      title: 'fiatsonus',
-      home: DebugScreen(
-        handler: handler,
-        params: createSoundscape(_scapeId)!.params,
-        sampleRate: engine.sampleRate,
-        sinkId: engine.sinkId,
-      ),
+    FiatsonusApp(
+      handler: handler,
+      settings: controller,
+      sampleRate: engine.sampleRate,
+      sinkId: engine.sinkId,
     ),
   );
 }
