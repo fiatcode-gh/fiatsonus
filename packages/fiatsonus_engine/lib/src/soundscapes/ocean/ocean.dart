@@ -155,17 +155,11 @@ final class Ocean implements Soundscape {
     _params.prepare(sampleRate);
     _noise = noise;
 
-    _scheduler =
-        EventScheduler(
-            Rng(Rng.mix(seed, 1)),
-            minSeconds: OceanRecipe.firstGapMinSeconds,
-            maxSeconds: OceanRecipe.firstGapMaxSeconds,
-          )
-          ..prepare(sampleRate)
-          ..setGap(
-            OceanRecipe.firstGapMinSeconds,
-            OceanRecipe.firstGapMaxSeconds,
-          );
+    _scheduler = EventScheduler(
+      Rng(Rng.mix(seed, 1)),
+      minSeconds: OceanRecipe.firstGapMinSeconds,
+      maxSeconds: OceanRecipe.firstGapMaxSeconds,
+    )..prepare(sampleRate);
     _sets = WaveSets(Rng(Rng.mix(seed, 2)))..prepare();
     _waveRng = Rng(Rng.mix(seed, 3));
     _foamRng = Rng(Rng.mix(seed, 4));

@@ -89,7 +89,8 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// The id of the last `start` sent; null once idle.
   String? _engineId;
 
-  /// Ids fading out after a switch while playing, in switch order.
+  /// Ids still fading out after a switch (while playing, or at a Play that
+  /// follows a switch during a fade), in the order they were stopped.
   final Set<String> _leaving = {};
 
   ValueListenable<String> get soundscapeId => _soundscapeId;
