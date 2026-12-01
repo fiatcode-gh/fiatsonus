@@ -107,6 +107,35 @@ timer_off() {
     say "sleep timer set to Off"
 }
 
+# select_soundscape <id>: selects soundscape <id> from the main screen unless
+# it is already the stored one, then resets its sliders to their defaults.
+# Like the timer, the selection and each soundscape's sliders are stored, so a
+# run must not inherit an earlier run's choice. The current selection is the
+# last FSETTINGS loaded/saved line of the whole log (waited for up to 10 s,
+# since a fresh launch logs it shortly after its first line). Leaves LOG_SINCE
+# just past the last match.
+select_soundscape() {
+  local id=$1 last i
+  for ((i = 0; i <= 10; i++)); do
+    last=$(a shell logcat -d -v epoch -s flutter:I | tr -d '\r' |
+      grep -E 'FSETTINGS (loaded|saved) ' | tail -n 1 || true)
+    [ -n "$last" ] && break
+    sleep 1
+  done
+  [ -n "$last" ] || die "no FSETTINGS loaded/saved line; the stored soundscape is unknown"
+  if [[ $last != *"\"soundscape\":\"$id\""* ]]; then
+    mark_log || return
+    "$DEVICE_DIR/ui_tap.sh" "soundscape-$id" || return
+    wait_log "FSETTINGS saved .*\"soundscape\":\"$id\"" 10 >/dev/null || return
+    log_after_match || return
+  fi
+  mark_log || return
+  "$DEVICE_DIR/ui_tap.sh" resetParams || return
+  wait_log 'FSETTINGS saved' 10 >/dev/null || return
+  log_after_match || return
+  say "soundscape $id selected with default sliders"
+}
+
 services_dump() { a shell dumpsys activity services "$PKG" | tr -d '\r'; }
 
 # Whether the app's AudioService is a started foreground service.

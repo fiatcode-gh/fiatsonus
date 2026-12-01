@@ -35,6 +35,8 @@ start_app
 wait_log 'FSETTINGS loaded' 10 >"$out/before.txt"
 log_after_match
 before=$(sed 's/.*FSETTINGS loaded //' "$out/before.txt")
+# The slider changed below is the waterfall's.
+select_soundscape waterfall
 
 "$DEVICE_DIR/ui_tap.sh" timer-30
 wait_log 'FSETTINGS saved' 10 >/dev/null

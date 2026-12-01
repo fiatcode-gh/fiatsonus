@@ -6,16 +6,31 @@
 # the screen reports Asleep or Dozing, t1 after <minutes> and before anything
 # wakes the screen, each with the power manager's wakefulness.txt, and the
 # report judges the run's charge-counter drain (report.dart --battery-run).
-# Usage: tool/device/screen_off_run.sh [--battery-run] <minutes> <outdir>
+# --scape <id> selects the soundscape played (default waterfall), with its
+# sliders reset to their defaults.
+# Usage: tool/device/screen_off_run.sh [--battery-run] [--scape <id>] <minutes> <outdir>
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
+usage="usage: screen_off_run.sh [--battery-run] [--scape <id>] <minutes> <outdir>"
 battery_run=false
-if [ "${1:-}" = --battery-run ]; then
-  battery_run=true
-  shift
-fi
-[ $# -eq 2 ] || die "usage: screen_off_run.sh [--battery-run] <minutes> <outdir>"
+scape=waterfall
+while [ $# -gt 0 ]; do
+  case $1 in
+    --battery-run)
+      battery_run=true
+      shift
+      ;;
+    --scape)
+      [ $# -ge 2 ] || die "$usage"
+      scape=$2
+      shift 2
+      ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 2 ] || die "$usage"
+[[ $scape =~ ^[a-z]+$ ]] || die "soundscape id must be lower-case letters"
 minutes=$1
 [[ $minutes =~ ^[0-9]+$ ]] && [ "$minutes" -gt 0 ] || die "minutes must be a positive integer"
 out=$(outdir "$2")
@@ -45,6 +60,7 @@ a shell logcat -G 16M
 a shell logcat -c
 wake_unlock
 start_app
+select_soundscape "$scape"
 timer_off
 "$DEVICE_DIR/ui_tap.sh" Play
 wait_log 'FSTATE phase=playing' 15

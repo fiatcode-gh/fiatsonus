@@ -41,6 +41,8 @@ a shell logcat -G 16M
 a shell logcat -c
 wake_unlock
 start_app
+# The notification check below expects the waterfall's title.
+select_soundscape waterfall
 "$DEVICE_DIR/ui_tap.sh" timer-15
 wait_log 'FSETTINGS saved' 10
 log_after_match
