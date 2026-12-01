@@ -21,6 +21,10 @@ final class FakeEngineClient implements EngineClient {
   final List<EngineCall> calls = [];
   final List<(String, String, double)> params = [];
 
+  /// Every command in send order: `start <id> <ms>`, `stop <id> <ms>`,
+  /// `param <id> <paramId> <value>`.
+  final List<String> sent = [];
+
   List<String> get ops => [for (final c in calls) c.op];
 
   /// Delivers [event] to listeners on a later microtask.
@@ -32,6 +36,7 @@ final class FakeEngineClient implements EngineClient {
   @override
   void start(String soundscapeId, {required Duration fade}) {
     calls.add((op: 'start', soundscapeId: soundscapeId, fade: fade));
+    sent.add('start $soundscapeId ${fade.inMilliseconds}');
     if (echoState) {
       Timer.run(() => push(const EngineStateChanged(playing: true)));
     }
@@ -40,12 +45,15 @@ final class FakeEngineClient implements EngineClient {
   @override
   void stop(String soundscapeId, {required Duration fade}) {
     calls.add((op: 'stop', soundscapeId: soundscapeId, fade: fade));
+    sent.add('stop $soundscapeId ${fade.inMilliseconds}');
     if (echoState) {
       Timer.run(() => push(const EngineStateChanged(playing: false)));
     }
   }
 
   @override
-  void setParam(String soundscapeId, String paramId, double value) =>
-      params.add((soundscapeId, paramId, value));
+  void setParam(String soundscapeId, String paramId, double value) {
+    params.add((soundscapeId, paramId, value));
+    sent.add('param $soundscapeId $paramId $value');
+  }
 }

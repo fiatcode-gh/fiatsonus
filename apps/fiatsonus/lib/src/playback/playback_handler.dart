@@ -86,6 +86,12 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// The countdown ended from playing and the engine got [kTimerFade].
   bool _timerEnding = false;
 
+  /// The id of the last `start` sent; null once idle.
+  String? _engineId;
+
+  /// Ids fading out after a switch while playing, in switch order.
+  final Set<String> _leaving = {};
+
   ValueListenable<String> get soundscapeId => _soundscapeId;
   ValueListenable<PlaybackPhase> get phase => _phase;
   ValueListenable<EngineStats?> get stats => _stats;
@@ -103,16 +109,36 @@ final class PlaybackHandler extends BaseAudioHandler {
     unawaited(_reconcile());
   }
 
-  void setParam(String paramId, double value) =>
-      _engine.setParam(_soundscapeId.value, paramId, value);
+  void setParam(String soundscapeId, String paramId, double value) =>
+      _engine.setParam(soundscapeId, paramId, value);
 
-  /// Selects the soundscape the next play starts. Refused (false) unless
-  /// playback is idle with no play pending, so the engine is never asked
-  /// to stop an id it did not start. The id is not validated here.
-  bool selectSoundscape(String id) {
-    if (_phase.value != PlaybackPhase.idle || _want) return false;
+  /// Selects soundscape [id]; the current id is a no-op. The id is not
+  /// validated here. By phase:
+  /// - playing: crossfades, the old one out over [kSwitchOutFade] and the
+  ///   new one in over [kSwitchInFade], and republishes the media item;
+  /// - interrupted: republishes; the next focus gain starts the new one;
+  /// - stopping (a stop or timer fade): the fade continues; a Play during
+  ///   it fades the old one out and starts the new one;
+  /// - idle, a play waiting for focus included: the next start uses it.
+  ///
+  /// The sleep-timer countdown is never touched.
+  void selectSoundscape(String id) {
+    final old = _soundscapeId.value;
+    if (id == old) return;
+    final phase = _phase.value;
+    _log('FSWITCH from=$old to=$id phase=${phase.name}');
     _soundscapeId.value = id;
-    return true;
+    switch (phase) {
+      case PlaybackPhase.playing:
+        _engine.stop(_engineId!, fade: kSwitchOutFade);
+        _leaving.add(_engineId!);
+        _startEngine(fade: kSwitchInFade);
+        _publish();
+      case PlaybackPhase.interrupted:
+        _publish();
+      case PlaybackPhase.stopping || PlaybackPhase.idle:
+        break;
+    }
   }
 
   /// Stores the timer [choice]. While playing or interrupted it also
@@ -150,7 +176,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     // A user stop must not wait out the timer's long fade.
     if (_timerEnding && _phase.value == PlaybackPhase.stopping) {
       _timerEnding = false;
-      _engine.stop(_soundscapeId.value, fade: kStopFade);
+      _engine.stop(_engineId!, fade: kStopFade);
     }
     return _reconcile();
   }
@@ -215,6 +241,13 @@ final class PlaybackHandler extends BaseAudioHandler {
     // Published only while the service is in the foreground: a metadata
     // change after it left re-posts a stale notification.
     _publish();
+    // Play during a stop or timer fade after a switch: the fading one
+    // goes on fading while the selected one starts.
+    final engineId = _engineId;
+    if (engineId != null && engineId != _soundscapeId.value) {
+      _engine.stop(engineId, fade: kStopFade);
+      _leaving.add(engineId);
+    }
     _startEngine();
   }
 
@@ -274,10 +307,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     if (from == PlaybackPhase.interrupted && !_engineRunning) {
       _finish();
     } else {
-      _engine.stop(
-        _soundscapeId.value,
-        fade: _timerEnding ? kTimerFade : kStopFade,
-      );
+      _engine.stop(_engineId!, fade: _timerEnding ? kTimerFade : kStopFade);
     }
   }
 
@@ -288,6 +318,8 @@ final class PlaybackHandler extends BaseAudioHandler {
   /// [_clearPlaybackNotification] cancels it again once the flag is gone.
   void _finish() {
     _timerEnding = false;
+    _engineId = null;
+    _leaving.clear();
     _cancelCountdown();
     _setPhase(PlaybackPhase.idle);
     playbackState.add(
@@ -300,9 +332,22 @@ final class PlaybackHandler extends BaseAudioHandler {
     unawaited(_clearPlaybackNotification());
   }
 
-  void _startEngine() {
+  void _startEngine({Duration fade = kPlayFade}) {
+    final id = _soundscapeId.value;
     _engineRunning = true;
-    _engine.start(_soundscapeId.value, fade: kPlayFade);
+    _engineId = id;
+    _leaving.remove(id);
+    _engine.start(id, fade: fade);
+  }
+
+  /// Stops the sounding id and every one still fading out of a switch
+  /// with [kInterruptFade].
+  void _quickStop() {
+    _engine.stop(_engineId!, fade: kInterruptFade);
+    for (final id in _leaving) {
+      _engine.stop(id, fade: kInterruptFade);
+    }
+    _leaving.clear();
   }
 
   void _setPhase(PlaybackPhase phase) {
@@ -336,7 +381,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     switch (change) {
       case FocusChange.lossTransient when phase == PlaybackPhase.playing:
         _setPhase(PlaybackPhase.interrupted);
-        _engine.stop(_soundscapeId.value, fade: kInterruptFade);
+        _quickStop();
         playbackState.add(
           playbackState.value.copyWith(
             processingState: AudioProcessingState.buffering,
@@ -361,7 +406,7 @@ final class PlaybackHandler extends BaseAudioHandler {
       case FocusChange.lossTransient || FocusChange.lossPermanent
           when phase == PlaybackPhase.stopping && _timerEnding:
         _timerEnding = false;
-        _engine.stop(_soundscapeId.value, fade: kInterruptFade);
+        _quickStop();
       case _:
         break;
     }

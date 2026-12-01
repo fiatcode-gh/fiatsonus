@@ -7,6 +7,7 @@ import 'package:fiatsonus/src/engine/engine_protocol.dart';
 import 'package:fiatsonus/src/engine/engine_stats.dart';
 import 'package:fiatsonus/src/playback/audio_focus.dart';
 import 'package:fiatsonus/src/playback/playback_handler.dart';
+import 'package:fiatsonus/src/playback/soundscape_names.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/playback_rig.dart';
@@ -368,12 +369,12 @@ void main() {
     expect(rig.handler.stats.value, stats);
   });
 
-  test('setParam forwards to the engine for the soundscape', () {
+  test('setParam forwards to the engine for the given soundscape', () {
     final rig = PlaybackRig();
 
-    rig.handler.setParam('flow', 0.25);
+    rig.handler.setParam('ocean', 'depth', 0.25);
 
-    expect(rig.engine.params, [(_scape, 'flow', 0.25)]);
+    expect(rig.engine.params, [('ocean', 'depth', 0.25)]);
   });
 
   for (final count in [100, 101]) {
@@ -444,79 +445,200 @@ void main() {
   });
 
   group('selectSoundscape', () {
-    test('while idle switches the id without a media item event', () async {
+    const ocean = 'ocean';
+    final oceanItem = (ocean, soundscapeName(ocean));
+
+    List<(String?, String?)> titles(List<MediaItem?> items) => [
+      for (final item in items) (item?.id, item?.title),
+    ];
+
+    test('while idle switches the id, logs and sends nothing', () async {
       final rig = PlaybackRig();
       final items = await _newMediaItems(rig);
 
-      expect(rig.handler.selectSoundscape('ocean'), isTrue);
+      rig.handler.selectSoundscape(ocean);
       await pumpEventQueue();
 
-      expect(rig.handler.soundscapeId.value, 'ocean');
+      expect(rig.handler.soundscapeId.value, ocean);
+      expect(rig.log, ['FSWITCH from=waterfall to=ocean phase=idle']);
+      expect(rig.engine.calls, isEmpty);
+      expect(items, isEmpty);
+    });
+
+    test('the selected id changes nothing', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      final items = await _newMediaItems(rig);
+
+      rig.handler.selectSoundscape(_scape);
+      await pumpEventQueue();
+
+      expect(rig.log, isNot(contains(startsWith('FSWITCH'))));
+      expect(rig.engine.ops, ['start']);
       expect(items, isEmpty);
     });
 
     test('the next play starts and names the selected soundscape', () async {
       final rig = PlaybackRig();
-      rig.handler.selectSoundscape('ocean');
+      rig.handler.selectSoundscape(ocean);
 
       await rig.handler.play();
 
       expect(rig.engine.calls, [
-        (op: 'start', soundscapeId: 'ocean', fade: kPlayFade),
+        (op: 'start', soundscapeId: ocean, fade: kPlayFade),
       ]);
-      expect(rig.handler.mediaItem.value?.id, 'ocean');
-      expect(rig.handler.mediaItem.value?.title, 'ocean');
+      expect(rig.handler.mediaItem.value?.id, ocean);
+      expect(rig.handler.mediaItem.value?.title, soundscapeName(ocean));
     });
 
-    test('setParam goes to the selected soundscape', () {
+    test('while playing crossfades and republishes the media item', () async {
       final rig = PlaybackRig();
-      rig.handler.selectSoundscape('ocean');
+      await rig.playing();
+      final items = await _newMediaItems(rig);
+      rig.log.clear();
 
-      rig.handler.setParam('flow', 0.25);
+      rig.handler.selectSoundscape(ocean);
+      await pumpEventQueue();
 
-      expect(rig.engine.params, [('ocean', 'flow', 0.25)]);
+      expect(rig.engine.calls, [
+        (op: 'start', soundscapeId: _scape, fade: kPlayFade),
+        (op: 'stop', soundscapeId: _scape, fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: ocean, fade: kSwitchInFade),
+      ]);
+      expect(kSwitchInFade, const Duration(milliseconds: 1000));
+      expect(kSwitchOutFade, const Duration(milliseconds: 4000));
+      expect(rig.log, ['FSWITCH from=waterfall to=ocean phase=playing']);
+      expect(rig.phase, PlaybackPhase.playing);
+      expect(rig.state.playing, isTrue);
+      expect(rig.state.processingState, AudioProcessingState.ready);
+      expect(titles(items), [oceanItem]);
+
+      await rig.handler.stop();
+      expect(rig.engine.calls.last, (
+        op: 'stop',
+        soundscapeId: ocean,
+        fade: kStopFade,
+      ));
+      await rig.engineState(false);
+      expect(rig.phase, PlaybackPhase.idle);
     });
 
-    for (final (name, reach) in <(String, Future<void> Function(PlaybackRig))>[
-      ('playing', (rig) => rig.playing()),
-      (
-        'interrupted',
-        (rig) async {
-          await rig.playing();
-          await rig.focusChange(FocusChange.lossTransient);
-        },
-      ),
-      (
-        'stopping',
-        (rig) async {
-          await rig.playing();
-          await rig.handler.stop();
-        },
-      ),
-    ]) {
-      test('is refused while $name', () async {
-        final rig = PlaybackRig();
-        await reach(rig);
-        expect(rig.phase.name, name);
+    test('switching back during the fade crossfades again', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      rig.engine.calls.clear();
 
-        expect(rig.handler.selectSoundscape('ocean'), isFalse);
-        expect(rig.handler.soundscapeId.value, _scape);
-      });
-    }
+      rig.handler
+        ..selectSoundscape(ocean)
+        ..selectSoundscape(_scape);
 
-    test('is refused while a play waits for focus', () async {
+      expect(rig.engine.calls, [
+        (op: 'stop', soundscapeId: _scape, fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: ocean, fade: kSwitchInFade),
+        (op: 'stop', soundscapeId: ocean, fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: _scape, fade: kSwitchInFade),
+      ]);
+      expect(rig.log.where((l) => l.startsWith('FSWITCH')), [
+        'FSWITCH from=waterfall to=ocean phase=playing',
+        'FSWITCH from=ocean to=waterfall phase=playing',
+      ]);
+    });
+
+    test('while interrupted publishes and a gain starts the new one', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      await rig.focusChange(FocusChange.lossTransient);
+      await rig.engineState(false);
+      final items = await _newMediaItems(rig);
+      rig.engine.calls.clear();
+
+      rig.handler.selectSoundscape(ocean);
+      await pumpEventQueue();
+
+      expect(rig.engine.calls, isEmpty);
+      expect(rig.log.last, 'FSWITCH from=waterfall to=ocean phase=interrupted');
+      expect(titles(items), [oceanItem]);
+
+      await rig.focusChange(FocusChange.gain);
+
+      expect(rig.engine.calls, [
+        (op: 'start', soundscapeId: ocean, fade: kPlayFade),
+      ]);
+      expect(rig.phase, PlaybackPhase.playing);
+    });
+
+    test('an interruption during a crossfade stops both quickly', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      rig.handler.selectSoundscape(ocean);
+      rig.engine.calls.clear();
+
+      await rig.focusChange(FocusChange.lossTransient);
+
+      expect(rig.engine.calls, [
+        (op: 'stop', soundscapeId: ocean, fade: kInterruptFade),
+        (op: 'stop', soundscapeId: _scape, fade: kInterruptFade),
+      ]);
+      expect(rig.phase, PlaybackPhase.interrupted);
+    });
+
+    test('during the stop fade only stores the choice', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      await rig.handler.stop();
+      final items = await _newMediaItems(rig);
+      rig.engine.calls.clear();
+
+      rig.handler.selectSoundscape(ocean);
+      await pumpEventQueue();
+
+      expect(rig.engine.calls, isEmpty);
+      expect(items, isEmpty);
+      expect(rig.log.last, 'FSWITCH from=waterfall to=ocean phase=stopping');
+
+      await rig.engineState(false);
+      expect(rig.phase, PlaybackPhase.idle);
+
+      await rig.handler.play();
+      expect(rig.engine.calls, [
+        (op: 'start', soundscapeId: ocean, fade: kPlayFade),
+      ]);
+    });
+
+    test('play during the stop fade after a switch fades the old one out '
+        'and starts the new one', () async {
+      final rig = PlaybackRig();
+      await rig.playing();
+      await rig.handler.stop();
+      rig.handler.selectSoundscape(ocean);
+      rig.engine.calls.clear();
+
+      await rig.handler.play();
+
+      expect(rig.engine.calls, [
+        (op: 'stop', soundscapeId: _scape, fade: kStopFade),
+        (op: 'start', soundscapeId: ocean, fade: kPlayFade),
+      ]);
+      expect(rig.phase, PlaybackPhase.playing);
+      expect(rig.handler.mediaItem.value?.id, ocean);
+    });
+
+    test('a play waiting for focus starts the newly selected one', () async {
       final rig = PlaybackRig();
       rig.focus.gate = Completer<void>();
       final play = rig.handler.play();
       await pumpEventQueue();
       expect(rig.phase, PlaybackPhase.idle);
 
-      expect(rig.handler.selectSoundscape('ocean'), isFalse);
-      expect(rig.handler.soundscapeId.value, _scape);
+      rig.handler.selectSoundscape(ocean);
+      expect(rig.handler.soundscapeId.value, ocean);
+      expect(rig.log.last, 'FSWITCH from=waterfall to=ocean phase=idle');
 
       rig.focus.gate!.complete();
       await play;
-      expect(rig.engine.calls.single.soundscapeId, _scape);
+      expect(rig.engine.calls, [
+        (op: 'start', soundscapeId: ocean, fade: kPlayFade),
+      ]);
     });
   });
 

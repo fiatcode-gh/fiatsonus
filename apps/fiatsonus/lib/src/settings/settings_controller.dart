@@ -26,7 +26,7 @@ final class SettingsController extends ChangeNotifier {
        } {
     assert(_handler.soundscapeId.value == initial.soundscapeId);
     assert(_handler.sleepTimer.value == initial.timer);
-    _sendParams();
+    _sendParams(_soundscapeId);
   }
 
   /// The param specs by soundscape id.
@@ -50,20 +50,20 @@ final class SettingsController extends ChangeNotifier {
   /// Completes once every write asked for so far has finished.
   Future<void> get flushed => _writes;
 
-  /// Selects soundscape [id] for the next play. False when the handler
-  /// refuses (playback not idle); throws [ArgumentError] for an id outside
-  /// [catalog].
-  bool selectSoundscape(String id) {
+  /// Selects soundscape [id]; the current id is a no-op. Sends every param
+  /// of [id] to the engine before the handler switches, so a soundscape
+  /// started by the switch plays at its slider values. Throws
+  /// [ArgumentError] for an id outside [catalog].
+  void selectSoundscape(String id) {
     if (!catalog.containsKey(id)) {
       throw ArgumentError.value(id, 'id', 'not a catalog soundscape');
     }
-    if (id == _soundscapeId) return true;
-    if (!_handler.selectSoundscape(id)) return false;
+    if (id == _soundscapeId) return;
+    _sendParams(id);
+    _handler.selectSoundscape(id);
     _soundscapeId = id;
-    _sendParams();
     notifyListeners();
     _persist();
-    return true;
   }
 
   /// Moves a slider: the engine hears it now; nothing is written until
@@ -71,7 +71,7 @@ final class SettingsController extends ChangeNotifier {
   void setParam(String paramId, double value) {
     final clamped = clampDouble(value, 0, 1);
     _values[_soundscapeId]![paramId] = clamped;
-    _handler.setParam(paramId, clamped);
+    _handler.setParam(_soundscapeId, paramId, clamped);
     notifyListeners();
   }
 
@@ -84,7 +84,7 @@ final class SettingsController extends ChangeNotifier {
     for (final spec in params) {
       values[spec.id] = spec.defaultValue;
     }
-    _sendParams();
+    _sendParams(_soundscapeId);
     notifyListeners();
     _persist();
   }
@@ -97,12 +97,11 @@ final class SettingsController extends ChangeNotifier {
     _persist();
   }
 
-  /// Sends every param of the selected soundscape to the engine, in spec
-  /// order.
-  void _sendParams() {
-    final values = _values[_soundscapeId]!;
-    for (final spec in params) {
-      _handler.setParam(spec.id, values[spec.id]!);
+  /// Sends every param of soundscape [id] to the engine, in spec order.
+  void _sendParams(String id) {
+    final values = _values[id]!;
+    for (final spec in catalog[id]!) {
+      _handler.setParam(id, spec.id, values[spec.id]!);
     }
   }
 

@@ -1,5 +1,7 @@
+import 'package:fiatsonus/src/engine/device_sink.dart';
 import 'package:fiatsonus/src/engine/engine_protocol.dart';
 import 'package:fiatsonus/src/playback/sleep_timer.dart';
+import 'package:fiatsonus/src/playback/soundscape_names.dart';
 import 'package:fiatsonus/src/settings/settings.dart';
 import 'package:fiatsonus/src/settings/settings_controller.dart';
 import 'package:fiatsonus/src/ui/app.dart';
@@ -113,7 +115,7 @@ void main() {
       expect(
         find.descendant(
           of: _key('soundscape-ocean'),
-          matching: find.text('ocean'),
+          matching: find.text(soundscapeName('ocean')),
         ),
         findsOneWidget,
       );
@@ -139,27 +141,44 @@ void main() {
       expect(app.store.writes, hasLength(1));
     });
 
-    testWidgets('the chips are disabled with a hint while playing and '
+    testWidgets('the chips stay enabled without a hint while playing and '
         'stopping', (tester) async {
       final app = _App();
       await app.pump(tester);
 
       await app.play(tester);
       for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
-        expect(_chip(tester, key).onSelected, isNull, reason: key);
+        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
       }
-      expect(find.text(_hint), findsOneWidget);
+      expect(find.text(_hint), findsNothing);
 
       await tester.tap(_key('playStop'));
       await tester.pump();
       expect(app.rig.phase.name, 'stopping');
-      expect(_chip(tester, 'soundscape-ocean').onSelected, isNull);
-      expect(find.text(_hint), findsOneWidget);
-
-      app.rig.engine.push(const EngineStateChanged(playing: false));
-      await tester.pump();
-      expect(_chip(tester, 'soundscape-ocean').onSelected, isNotNull);
+      for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
+        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
+      }
       expect(find.text(_hint), findsNothing);
+    });
+
+    testWidgets('tapping a soundscape while playing crossfades to it', (
+      tester,
+    ) async {
+      final app = _App();
+      await app.pump(tester);
+      await app.play(tester);
+
+      await tester.tap(_key('soundscape-ocean'));
+      await tester.pump();
+
+      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+      expect(_keysWithPrefix('param-'), ['param-depth']);
+      expect(_text(tester, 'status'), 'Playing');
+      final calls = app.rig.engine.calls;
+      expect(calls.sublist(calls.length - 2), [
+        (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: 'ocean', fade: kSwitchInFade),
+      ]);
     });
 
     testWidgets('with the real catalog it lists exactly soundscapeIds', (
@@ -442,6 +461,30 @@ void main() {
       'playStop',
     ]) {
       expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+    }
+  });
+
+  testWidgets('the main screen fits 393 × 780 dp for every real soundscape', (
+    tester,
+  ) async {
+    final app = _App(
+      catalog: {
+        for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+      },
+    );
+    await app.pump(tester);
+
+    for (final id in soundscapeIds) {
+      app.settings.selectSoundscape(id);
+      await tester.pump();
+
+      for (final key in [
+        for (final spec in app.catalog[id]!) 'param-${spec.id}',
+        'resetParams',
+        'playStop',
+      ]) {
+        expect(_key(key).hitTestable(), findsOneWidget, reason: '$id $key');
+      }
     }
   });
 

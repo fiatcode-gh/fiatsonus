@@ -18,6 +18,12 @@ const Duration kInterruptFade = Duration(milliseconds: 200);
 /// Fade at the end of the sleep timer.
 const Duration kTimerFade = Duration(seconds: 60);
 
+/// Fade in of a switch while playing.
+const Duration kSwitchInFade = Duration(milliseconds: 1000);
+
+/// Fade out of a switch while playing.
+const Duration kSwitchOutFade = Duration(milliseconds: 4000);
+
 /// An [AudioSink] on a real output. `write` waits for the package's demand,
 /// then hands the chunk over. Its future completes from the event queue.
 abstract interface class DeviceSink implements AudioSink {

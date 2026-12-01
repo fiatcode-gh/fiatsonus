@@ -4,6 +4,7 @@ import 'package:fiatsonus/src/engine/engine_protocol.dart';
 import 'package:fiatsonus/src/playback/audio_focus.dart';
 import 'package:fiatsonus/src/playback/playback_handler.dart';
 import 'package:fiatsonus/src/playback/sleep_timer.dart';
+import 'package:fiatsonus/src/playback/soundscape_names.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_audio_focus.dart';
@@ -391,7 +392,7 @@ void main() {
       final rig = await _rig();
 
       rig.handler.setSleepTimer(_min30);
-      expect(rig.handler.selectSoundscape('ocean'), isTrue);
+      rig.handler.selectSoundscape('ocean');
       await pumpEventQueue();
       expect(rig.mediaItems, isEmpty);
 
@@ -407,6 +408,94 @@ void main() {
       expect(rig.mediaItems, isEmpty);
       expect(rig.handler.sleepTimer.value, const Duration(minutes: 15));
       expect(rig.handler.mediaItem.value?.artist, 'until 23:30');
+    });
+
+    group('switching soundscape', () {
+      const ocean = 'ocean';
+
+      test('while playing keeps the running countdown', () async {
+        final rig = await _rig(sleepTimer: _min30);
+        await rig.playing();
+        await _advance(rig, const Duration(minutes: 10));
+        rig.log.clear();
+        rig.mediaItems.clear();
+
+        rig.handler.selectSoundscape(ocean);
+        await pumpEventQueue();
+
+        expect(rig.handler.sleepTimerEnd.value, _at(23, 30));
+        expect(rig.log, ['FSWITCH from=waterfall to=ocean phase=playing']);
+        expect(rig.clock.activeTimers, 1);
+        expect(rig.mediaItems, hasLength(1));
+        expect(rig.mediaItems.single?.title, soundscapeName(ocean));
+        expect(rig.mediaItems.single?.artist, 'until 23:30');
+
+        await _advance(rig, const Duration(minutes: 20));
+        expect(rig.engine.calls.last, (
+          op: 'stop',
+          soundscapeId: ocean,
+          fade: kTimerFade,
+        ));
+      });
+
+      /// A rig in the timer fade with [ocean] selected after it began.
+      Future<PlaybackRig> switchedInTimerFade() async {
+        final rig = await _rig(sleepTimer: _min30);
+        await rig.playing();
+        await _advance(rig, _min30);
+        rig.mediaItems.clear();
+        rig.engine.calls.clear();
+        rig.handler.selectSoundscape(ocean);
+        await pumpEventQueue();
+        return rig;
+      }
+
+      test('during the timer fade only stores the choice; a stop targets '
+          'the fading one', () async {
+        final rig = await switchedInTimerFade();
+
+        expect(rig.engine.calls, isEmpty);
+        expect(rig.mediaItems, isEmpty);
+        expect(rig.phase, PlaybackPhase.stopping);
+
+        await rig.handler.stop();
+        expect(rig.engine.calls, [
+          (op: 'stop', soundscapeId: _scape, fade: kStopFade),
+        ]);
+      });
+
+      test('play during the timer fade after a switch fades the old one '
+          'out and starts the new one', () async {
+        final rig = await switchedInTimerFade();
+
+        await rig.handler.play();
+
+        expect(rig.engine.calls, [
+          (op: 'stop', soundscapeId: _scape, fade: kStopFade),
+          (op: 'start', soundscapeId: ocean, fade: kPlayFade),
+        ]);
+      });
+
+      test('a focus loss during the timer fade after a crossfade stops '
+          'both quickly', () async {
+        final rig = await _rig(sleepTimer: _min30);
+        await rig.playing();
+        rig.handler.selectSoundscape(ocean);
+        await _advance(rig, _min30);
+        expect(rig.engine.calls.last, (
+          op: 'stop',
+          soundscapeId: ocean,
+          fade: kTimerFade,
+        ));
+        rig.engine.calls.clear();
+
+        await rig.focusChange(FocusChange.lossTransient);
+
+        expect(rig.engine.calls, [
+          (op: 'stop', soundscapeId: ocean, fade: kInterruptFade),
+          (op: 'stop', soundscapeId: _scape, fade: kInterruptFade),
+        ]);
+      });
     });
 
     test('a choice outside the list is refused', () {

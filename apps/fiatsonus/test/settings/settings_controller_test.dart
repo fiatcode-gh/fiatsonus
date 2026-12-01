@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fiatsonus/src/engine/device_sink.dart';
 import 'package:fiatsonus/src/settings/settings.dart';
 import 'package:fiatsonus/src/settings/settings_controller.dart';
 import 'package:fiatsonus/src/settings/settings_store.dart';
@@ -151,7 +152,7 @@ void main() {
     test('while idle switches, sends its params and writes', () async {
       final setup = _Setup().cleared();
 
-      expect(setup.controller.selectSoundscape('ocean'), isTrue);
+      setup.controller.selectSoundscape('ocean');
       await setup.controller.flushed;
 
       expect(setup.controller.soundscapeId, 'ocean');
@@ -164,31 +165,66 @@ void main() {
       expect(setup.rig.engine.calls.single.soundscapeId, 'ocean');
     });
 
-    for (final (name, reach) in <(String, Future<void> Function(PlaybackRig))>[
-      ('playing', (rig) => rig.playing()),
-      (
-        'stopping',
-        (rig) async {
-          await rig.playing();
-          await rig.handler.stop();
-        },
-      ),
-    ]) {
-      test('while $name is refused and changes nothing', () async {
-        final setup = _Setup();
-        await reach(setup.rig);
-        setup.rig.engine.params.clear();
+    test('while playing sends the new params before starting it, writes '
+        'and notifies once', () async {
+      final setup = _Setup();
+      await setup.rig.playing();
+      setup.rig.engine.sent.clear();
 
-        expect(setup.controller.selectSoundscape('ocean'), isFalse);
-        await setup.controller.flushed;
+      setup.controller.selectSoundscape('ocean');
+      await setup.controller.flushed;
 
-        expect(setup.controller.soundscapeId, 'waterfall');
-        expect(setup.rig.handler.soundscapeId.value, 'waterfall');
-        expect(setup.rig.engine.params, isEmpty);
-        expect(setup.store.writes, isEmpty);
-        expect(setup.notifications, 0);
-      });
-    }
+      final sent = setup.rig.engine.sent;
+      final start = sent.indexOf('start ocean 1000');
+      expect(start, isNot(-1), reason: '$sent');
+      for (final spec in _catalog['ocean']!) {
+        final param = sent.indexOf(
+          'param ocean ${spec.id} ${spec.defaultValue}',
+        );
+        expect(param, inInclusiveRange(0, start - 1), reason: spec.id);
+      }
+      expect(setup.rig.handler.soundscapeId.value, 'ocean');
+      expect(setup.store.writes, hasLength(1));
+      expect(setup.store.writes.single, contains('"soundscape":"ocean"'));
+      expect(setup.notifications, 1);
+    });
+
+    test('while stopping stores the choice and sends its params without '
+        'starting it', () async {
+      final setup = _Setup();
+      await setup.rig.playing();
+      await setup.rig.handler.stop();
+      setup.rig.engine.sent.clear();
+
+      setup.controller.selectSoundscape('ocean');
+      await setup.controller.flushed;
+
+      expect(setup.controller.soundscapeId, 'ocean');
+      expect(setup.rig.handler.soundscapeId.value, 'ocean');
+      expect(setup.rig.engine.sent, ['param ocean depth 0.3']);
+      expect(setup.store.writes, hasLength(1));
+      expect(setup.store.writes.single, contains('"soundscape":"ocean"'));
+    });
+
+    test('slider values are kept per soundscape across a switch while '
+        'playing', () async {
+      final setup = _Setup();
+      await setup.rig.playing();
+      setup.controller.setParam('spray', 0.9);
+
+      setup.controller.selectSoundscape('ocean');
+      setup.rig.engine.params.clear();
+      setup.controller.selectSoundscape('waterfall');
+
+      expect(setup.controller.value('spray'), 0.9);
+      expect(setup.controller.value('height'), 0.8);
+      expect(setup.rig.engine.params, contains(('waterfall', 'spray', 0.9)));
+      expect(setup.rig.engine.calls.last, (
+        op: 'start',
+        soundscapeId: 'waterfall',
+        fade: kSwitchInFade,
+      ));
+    });
 
     test('an unknown id throws', () {
       final setup = _Setup();
@@ -200,10 +236,10 @@ void main() {
       expect(setup.rig.handler.soundscapeId.value, 'waterfall');
     });
 
-    test('the selected id returns true without writing', () async {
+    test('the selected id changes nothing', () async {
       final setup = _Setup().cleared();
 
-      expect(setup.controller.selectSoundscape('waterfall'), isTrue);
+      setup.controller.selectSoundscape('waterfall');
       await setup.controller.flushed;
 
       expect(setup.store.writes, isEmpty);

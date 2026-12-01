@@ -57,7 +57,7 @@ final class MainScreen extends StatelessWidget {
       builder: (context, _) => ListView(
         padding: const EdgeInsets.all(AppSpace.m),
         children: [
-          ..._soundscapeSection(context),
+          ..._soundscapeSection(),
           const SizedBox(height: AppSpace.m),
           ..._timerSection(context),
           const SizedBox(height: AppSpace.m),
@@ -99,34 +99,26 @@ final class MainScreen extends StatelessWidget {
     ),
   );
 
-  List<Widget> _soundscapeSection(BuildContext context) {
-    final idle = handler.phase.value == PlaybackPhase.idle;
-    return [
-      const _SectionLabel('Soundscape'),
-      Wrap(
-        spacing: AppSpace.s,
-        children: [
-          for (final id in settings.catalog.keys)
-            Semantics(
-              container: true,
-              identifier: 'soundscape-$id',
-              child: ChoiceChip(
-                key: Key('soundscape-$id'),
-                showCheckmark: false,
-                label: Text(soundscapeName(id)),
-                selected: id == settings.soundscapeId,
-                onSelected: idle ? (_) => settings.selectSoundscape(id) : null,
-              ),
+  List<Widget> _soundscapeSection() => [
+    const _SectionLabel('Soundscape'),
+    Wrap(
+      spacing: AppSpace.s,
+      children: [
+        for (final id in settings.catalog.keys)
+          Semantics(
+            container: true,
+            identifier: 'soundscape-$id',
+            child: ChoiceChip(
+              key: Key('soundscape-$id'),
+              showCheckmark: false,
+              label: Text(soundscapeName(id)),
+              selected: id == settings.soundscapeId,
+              onSelected: (_) => settings.selectSoundscape(id),
             ),
-        ],
-      ),
-      if (!idle)
-        _Note(
-          'Stop playback to change the soundscape',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-    ];
-  }
+          ),
+      ],
+    ),
+  ];
 
   List<Widget> _timerSection(BuildContext context) {
     final choice = handler.sleepTimer.value;
