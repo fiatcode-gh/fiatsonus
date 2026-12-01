@@ -1,11 +1,13 @@
 import '../core/soundscape.dart';
+import 'ocean/ocean.dart';
 import 'waterfall/waterfall.dart';
 
 /// Ids of every soundscape [createSoundscape] can build.
-const List<String> soundscapeIds = ['waterfall'];
+const List<String> soundscapeIds = ['waterfall', 'ocean'];
 
 /// A new, unprepared soundscape for [id], or null for an unknown id.
 Soundscape? createSoundscape(String id) => switch (id) {
   'waterfall' => Waterfall(),
+  'ocean' => Ocean(),
   _ => null,
 };

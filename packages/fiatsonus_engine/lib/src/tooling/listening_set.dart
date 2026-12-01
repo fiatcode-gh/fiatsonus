@@ -30,6 +30,21 @@ const Map<String, List<(String, String)>> _signOff = {
       '02-height-0.wav, 03-height-1.wav, 10-sweep-height.wav',
     ),
   ],
+  'ocean': [
+    (
+      'After 10 minutes, a listener cannot predict when the next wave will '
+          'come.',
+      '17-defaults-long.wav',
+    ),
+    (
+      'Each wave has an audible build, break, and wash.',
+      '01-defaults.wav, 03-size-1.wav',
+    ),
+    (
+      'Foam fizz sounds like bubbles, not like radio static.',
+      '01-defaults.wav, 06-distance-0.wav',
+    ),
+  ],
 };
 
 /// The listening set of [scapeId], built from its param list: defaults

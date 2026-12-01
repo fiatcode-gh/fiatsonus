@@ -72,7 +72,7 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 | `Smoother` | Moves a value toward a target | One-pole smoothing, time constant set per param (default 200 ms). Every user param goes through one. |
 | `Modulator` | Slow change over time | Two kinds: sine LFO (low-frequency oscillator), and random walk. Depth is always relative to the base value (see safety rules). |
 | `GrainCloud` | Fires many short grains | Poisson timing: gap = −ln(random) / rate. Each grain gets random values inside the ranges the layer gives it. |
-| `EventScheduler` | Fires longer events | Random gap between a min and a max. Events may overlap. |
+| `EventScheduler` | Fires longer events | Random gap between a min and a max, in seconds, drawn when the previous event fires. A scale factor converts the pending wait at once (rate-free, independent of the sample rate). Events may overlap. |
 | `Voice` / `VoicePool` | Plays one grain or event | Fixed pool, allocated at startup. No memory allocation in the audio loop. When full, steal the quietest voice. |
 | `Panner` | Places a sound left to right | Equal-power stereo pan, −1 to +1. Distance = volume drop + low-pass + more reverb send. |
 | `Reverb` | Outdoor space | Cheap algorithmic reverb (for example a small feedback delay network). One shared instance per soundscape, fed by send levels. |
@@ -316,37 +316,46 @@ The ocean is a series of overlapping wave events over a constant low swell. Each
 
 **Wave event (the core)**
 
+Each wave plays pink and white stereo noise through one stereo low-pass (Q 0.7071), shaped as below. `t` is the time from the wave's start; `B`, `K` and `W` are the build, break and wash lengths; `R = min(0.12 s, K/2)` is the break rise; `s = smoothstep(min((t − B)/R, 1))` and `x = (t − B − K)/W`. Level, white amount and low-pass are block-end values, ramped per sample.
+
 | Phase | Length | Recipe |
 | --- | --- | --- |
-| Build | 1.5–4 s | Pink noise → low-pass rising from 300 Hz to 1.5 kHz. Level rises slowly (exponential-ish curve). |
-| Break | 0.3–1 s | Broadband crash: pink + white noise, low-pass jumps to 3–8 kHz. Peak level. Brown-noise thump under it for big waves. |
-| Wash | 3–7 s | Low-pass sweeps down from 6 kHz to 800 Hz while level fades. Foam: dense fizz grains (noise bursts 3–8 kHz, 2–10 ms, 200–800 per second) fading with the wash. |
+| Build | 1.5–4 s | Level 0.3·(t/B)². Low-pass 300·5^(t/B) Hz (300 Hz → 1.5 kHz). Pink only (white amount 0). |
+| Break | 0.3–1 s | Level 0.3 + 0.7·s. Low-pass 1,500·(breakHz/1,500)^s Hz. White amount 0.5·s. Peak amplitude Wave gain 1.0 × size. Thump under it: brown noise (one random channel) → low-pass 90 Hz → envelope (linear rise to 1 in 30 ms, exponential decay over 0.5–1.0 s), Thump gain 1.0 × size, starting at the break start. |
+| Wash | 3–7 s | Level (1 − x)². Low-pass breakHz·(washEndHz/breakHz)^x Hz. White amount 0.5·(1 − x). Foam drive size·(1 − x)². |
 
-Every wave picks new random values: size (0.4–1.0 × the Wave size param), phase lengths, filter targets, and pan center (±0.4). Foam grains spread wider than the wave (±0.9).
+Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), the kind draw normal 0.4–0.8, set 0.8–1.0, calm 0.4–0.55; build, break and wash lengths; break low-pass breakHz log-uniform 3–8 kHz (3,000 × (8/3)^r); wash end low-pass washEndHz 600–1,000 Hz; pan centre ±0.4 (balance gains √2 × the equal-power left and right gains); its own pink, white and brown table positions; and the thump roll, decay and channel. A wave thumps when its kind draw is at least 0.75 and the roll is under the thump chance. The thump values are drawn for every wave, so the sequence of wave values never depends on Wave size. A wave starts sample-accurately, its thump at the break start. Foam grains spread wider than the wave (±0.9).
 
 **Wave timing**
 
-- The next wave starts 6–14 s after the previous start, scaled by Wave rhythm.
-- Waves overlap: a new build can start during the previous wash.
-- Waves come in sets: every 4–8 waves, 2–3 bigger waves in a row, then a calmer stretch. This is how real swell behaves and it prevents a regular "metronome" feel.
+- The first wave starts 0.5–3 s after play. Each later wave starts 6–14 s after the previous start, × gapScale (Wave rhythm). The gap after a calm wave is ×1.25 (7.5–17.5 s). Each gap is drawn when the previous wave starts; a Wave rhythm change rescales the pending wait at once.
+- Waves come in sets: a cycle of normal × 4–8, set × 2–3, calm × 2–3, each count drawn when its run begins, starting with a normal run. Size draws per kind are listed above. This is how real swell behaves and it prevents a regular "metronome" feel.
+- Waves overlap: a new build can start during the previous wash. Three wave slots are enough: the longest wave is 4 + 1 + 7 = 12 s and the shortest gap 6 × 0.7 = 4.2 s, so a fourth start comes at least 12.6 s after the first.
 
 **Other layers**
 
 | Layer | Recipe |
 | --- | --- |
-| Swell bed | Brown noise → low-pass 150 Hz. Constant, quiet. |
-| Pebble drag (optional) | During the wash, dense click grains (noise burst 2–5 kHz, 1–4 ms, band-pass Q 1–2) at 100–500 per second. Pebble beach instead of sand. |
-| Wind (optional) | Reuse the forest Leaves recipe without the leaves: band-passed noise on a wind random walk. |
+| Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.04. |
+| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 5.6 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
+| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 10.0 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
+| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.13 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
+| Distance stage | Whole mix → low-pass (Distance) → shared reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. Foam and pebble render into one grain bus that takes a further distance gain before it joins the mix. |
+| Output | Output trim 3.25 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1, 48 kHz: −20.12). |
+
+Voice budget: 3 wave slots with 2 filters each (the wave low-pass and the thump low-pass), and one pool of 61 grain voices (64 − 3) shared by foam and pebble, so the active voices never exceed 64.
+
+Balance targets at default params, relative to the waves alone (LUFS, seed 1): swell 14–18 LU under, foam 10–16 LU under, wind 14–20 LU under; pebble at Beach 1 8–14 LU under. Levels are tuned by listening and changed here and in the code together.
 
 **Params**
 
 | Param | Default | Maps to |
 | --- | --- | --- |
-| Wave size | 0.5 | Wave size range, break level, thump chance. |
-| Wave rhythm | 0.5 | Gap between waves ×1.4 (calm) → ×0.7 (busy). |
-| Distance | 0.3 | Beach (0) to cliff top (1). Master low-pass 12 kHz → 1.5 kHz. Foam fades first. Reverb send. |
-| Beach | 0 (sand) | 0 = sand, 1 = pebbles. Pebble drag level. |
-| Wind | 0.2 | Wind layer level. |
+| Wave size | 0.5 | Size scale 0.25 + 0.75·s on every wave's kind draw; peak amplitude Wave gain × size. Thump chance 0.2 + 0.6·s for waves whose kind draw is at least 0.75. |
+| Wave rhythm | 0.5 | gapScale 1.4 × 0.5^r on every gap: ×1.4 (calm) → ×0.7 (busy). |
+| Distance | 0.3 | Beach (0) to cliff top (1). Low-pass 12,000 × 0.125^d Hz (12 kHz → 1.5 kHz). Reverb send 0.1 + 0.5·d. Level −12·d dB. Foam and pebble a further −18·d dB, so the foam fades first. |
+| Beach | 0 | 0 = sand, 1 = pebbles. Pebble rate 100 + 400·b per second at full wash drive (none at 0). Pebble level Pebble gain × b. |
+| Wind | 0.2 | Wind level Wind gain × w. 0 switches the layer off. |
 
 **Acceptance**
 

@@ -1,7 +1,8 @@
 // Long-run check (PLAN 4.6, N11): renders simulated hours of one soundscape
-// with nothing allocated in the steady phase. Compile it with
+// with nothing allocated in the steady phase. Each 600 s window reports the
+// loudness of its first `--meter-secs` seconds (default 60). Compile it with
 // `dart compile exe tool/soak.dart` and run it with
-// `DART_VM_OPTIONS=--verbose_gc`; the soak test does both.
+// `DART_VM_OPTIONS=--verbose_gc`; the soak tests do both.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,7 +14,6 @@ import 'package:fiatsonus_engine/offline.dart';
 const int _usageExit = 64;
 const int _chunkFrames = 1024;
 const int _windowSeconds = 600;
-const int _meterSeconds = 60;
 const int _warmUpSeconds = 20;
 
 /// Keeps the deliberate garbage reachable, so the compiler cannot drop it.
@@ -24,6 +24,11 @@ final ArgParser _parser = ArgParser()
   ..addOption('rate', defaultsTo: '48000', help: 'Sample rate in Hz.')
   ..addOption('hours', defaultsTo: '8', help: 'Simulated hours (integer).')
   ..addOption('seed', defaultsTo: '1', help: 'Integer seed.')
+  ..addOption(
+    'meter-secs',
+    defaultsTo: '60',
+    help: 'Seconds metered at the start of each 600 s window (1..600).',
+  )
   ..addFlag('help', abbr: 'h', negatable: false, help: 'Show this usage.');
 
 Never _usageError(String message) {
@@ -62,9 +67,13 @@ Future<void> main(List<String> args) async {
   final rate = _int(r, 'rate');
   final hours = _int(r, 'hours');
   final seed = _int(r, 'seed');
+  final meterSeconds = _int(r, 'meter-secs');
   final scape = createSoundscape(id);
   if (scape == null) _usageError('unknown soundscape "$id"');
   if (hours < 1) _usageError('--hours must be at least 1');
+  if (meterSeconds < 1 || meterSeconds > _windowSeconds) {
+    _usageError('--meter-secs must be 1..$_windowSeconds, got $meterSeconds');
+  }
   final Master master;
   try {
     master = Master(sampleRate: rate, seed: seed);
@@ -81,7 +90,7 @@ Future<void> main(List<String> args) async {
   final lufs = Float64List(windows);
   final rss = Int64List(windows);
   final windowFrames = _windowSeconds * rate;
-  final meterFrames = _meterSeconds * rate;
+  final meterFrames = meterSeconds * rate;
 
   for (var left = _warmUpSeconds * rate; left > 0; left -= _chunkFrames) {
     master.render(chunk, left < _chunkFrames ? left : _chunkFrames);

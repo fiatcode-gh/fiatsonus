@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:test/test.dart';
 
 final RegExp _line = RegExp(
@@ -41,18 +42,20 @@ void main() {
   );
   Future<ProcessResult> aot(List<String> args) => Process.run(exe, args);
 
-  test('JIT run prints one bench line', () async {
+  test('JIT run prints one bench line per soundscape, in order', () async {
     final r = await jit(['--secs', '2', '--runs', '1']);
     expect(r.exitCode, 0, reason: '${r.stderr}');
     final lines = _lines(r.stdout);
-    expect(lines, hasLength(1));
-    expect(
-      lines.single,
-      matches(
-        r'^bench scape=waterfall rate=48000 mode=jit secs=2 runs=1 '
-        r'min=\d+\.\d median=\d+\.\d max=\d+\.\d$',
-      ),
-    );
+    expect(lines, hasLength(soundscapeIds.length));
+    for (var i = 0; i < soundscapeIds.length; i++) {
+      expect(
+        lines[i],
+        matches(
+          '^bench scape=${soundscapeIds[i]} rate=48000 mode=jit secs=2 '
+          r'runs=1 min=\d+\.\d median=\d+\.\d max=\d+\.\d$',
+        ),
+      );
+    }
   }, timeout: slow);
 
   test('--min-factor refuses JIT', () async {
@@ -98,7 +101,9 @@ void main() {
   test('AOT --rate reaches the line', () async {
     final r = await aot(['--rate', '44100', '--secs', '2', '--runs', '1']);
     expect(r.exitCode, 0, reason: '${r.stderr}');
-    expect(_lines(r.stdout).single, contains('rate=44100'));
+    final lines = _lines(r.stdout);
+    expect(lines, hasLength(soundscapeIds.length));
+    expect(lines, everyElement(contains('rate=44100')));
   }, timeout: slow);
 
   test('usage errors exit 64', () async {

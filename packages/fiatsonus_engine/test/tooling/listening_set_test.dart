@@ -20,6 +20,26 @@ const List<String> _waterfallFiles = [
   '14-defaults-long.wav',
 ];
 
+const List<String> _oceanFiles = [
+  '01-defaults.wav',
+  '02-size-0.wav',
+  '03-size-1.wav',
+  '04-rhythm-0.wav',
+  '05-rhythm-1.wav',
+  '06-distance-0.wav',
+  '07-distance-1.wav',
+  '08-beach-0.wav',
+  '09-beach-1.wav',
+  '10-wind-0.wav',
+  '11-wind-1.wav',
+  '12-sweep-size.wav',
+  '13-sweep-rhythm.wav',
+  '14-sweep-distance.wav',
+  '15-sweep-beach.wav',
+  '16-sweep-wind.wav',
+  '17-defaults-long.wav',
+];
+
 const RenderSummary _summary = RenderSummary(
   frames: 1,
   peak: 11500,
@@ -30,17 +50,19 @@ const RenderSummary _summary = RenderSummary(
   sampleRate: 48000,
 );
 
-/// The `- [ ]` lines of the Acceptance list in the doc's waterfall section.
-List<String> _docAcceptance() {
+/// The Acceptance list of the doc's [scape] section, each line without its
+/// `- [ ] ` or `- [x] ` prefix.
+List<String> _docAcceptance(String scape) {
   final doc = File('../../docs/procedural-ambient-sound-engine-design.md')
       .readAsStringSync();
-  final start = doc.indexOf('## Soundscape: waterfall');
+  final start = doc.indexOf('## Soundscape: $scape');
   final next = doc.indexOf('\n## ', start + 1);
   final section = doc.substring(start, next < 0 ? doc.length : next);
   final acceptance = section.substring(section.indexOf('**Acceptance**'));
+  final prefix = RegExp(r'^- \[[ x]\] ');
   return [
     for (final line in acceptance.split('\n'))
-      if (line.startsWith('- [ ] ')) line.substring('- [ ] '.length).trim(),
+      if (prefix.hasMatch(line)) line.replaceFirst(prefix, '').trim(),
   ];
 }
 
@@ -157,7 +179,7 @@ void main() {
     });
 
     test('sign-off questions are the doc Acceptance list word for word', () {
-      final questions = _docAcceptance();
+      final questions = _docAcceptance('waterfall');
       expect(questions, hasLength(3));
       for (final q in questions) {
         expect(readme, contains(q));
@@ -190,6 +212,45 @@ void main() {
         throwsArgumentError,
       );
       expect(() => listeningReadme('waterfall', [], []), throwsArgumentError);
+    });
+  });
+
+  group('ocean', () {
+    final items = listeningSet('ocean');
+    final readme = listeningReadme('ocean', items, [
+      for (final _ in items) _summary,
+    ]);
+    final lines = readme.split('\n');
+
+    test('gives 17 items in order', () {
+      expect([for (final i in items) i.fileName], _oceanFiles);
+      expect(items.last.job.seconds, 600);
+    });
+
+    test('sign-off questions are the doc Acceptance list word for word', () {
+      final start = lines.indexWhere((l) => l.startsWith('Sign-off:'));
+      final end = lines.indexWhere((l) => l.startsWith('Also note'));
+      final signOff = lines
+          .sublist(start + 1, end)
+          .where((l) => l.startsWith('  [ ] '))
+          .toList();
+      final questions = _docAcceptance('ocean');
+      expect(questions, hasLength(3));
+      expect(signOff, hasLength(questions.length));
+      for (var i = 0; i < signOff.length; i++) {
+        expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));
+      }
+    });
+
+    test('every file name it mentions is an item', () {
+      final names = {for (final i in items) i.fileName};
+      final mentioned = RegExp(r'\d\d-[a-z0-9-]+\.wav')
+          .allMatches(readme.substring(readme.indexOf('Sign-off:')))
+          .map((m) => m.group(0)!);
+      expect(mentioned, isNotEmpty);
+      for (final n in mentioned) {
+        expect(names, contains(n));
+      }
     });
   });
 }

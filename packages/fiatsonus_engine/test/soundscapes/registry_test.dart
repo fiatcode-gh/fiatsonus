@@ -2,8 +2,8 @@ import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('lists the waterfall only', () {
-    expect(soundscapeIds, ['waterfall']);
+  test('lists the waterfall, then the ocean', () {
+    expect(soundscapeIds, ['waterfall', 'ocean']);
   });
 
   test('creates a new waterfall per call', () {
@@ -11,6 +11,14 @@ void main() {
     final b = createSoundscape('waterfall');
     expect(a, isA<Waterfall>());
     expect(a!.id, 'waterfall');
+    expect(identical(a, b), isFalse);
+  });
+
+  test('creates a new ocean per call', () {
+    final a = createSoundscape('ocean');
+    final b = createSoundscape('ocean');
+    expect(a, isA<Ocean>());
+    expect(a!.id, 'ocean');
     expect(identical(a, b), isFalse);
   });
 
