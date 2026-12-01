@@ -35,12 +35,27 @@ share of 4.40 %, too small to read against the runs' spread, which is itself
 under 10 % of the drain, so the decision is no engine work. See
 [docs/decisions/battery-measurement.md](docs/decisions/battery-measurement.md).
 
+Unit 3 (app-shell): the debug screen became the app. One dark main screen
+picks the soundscape, shapes it with its sliders, resets them and sets a
+sleep timer (Off, 15, 30, 45, 60, 90 min, 2 h, 3 h); Play/Stop sits at the
+bottom. The timer counts wall-clock time and ends playback with a 60 s fade.
+The notification carries the soundscape's name and, while a timer runs,
+"until HH:MM". The soundscape, the sliders and the timer choice survive a
+restart, and the app never starts playing by itself. The engine counters
+moved to a hidden debug page (long-press the title). Measured on the vivo:
+a 15-minute timer with the screen off under forced Doze ended after 900.002 s
+with a 60.607 s fade, zero underruns, and nothing left behind; settings
+survived a force stop and relaunch; the screen-off run, the notification
+stop, the stop loops and the play/stop stress test still pass, with zero
+underruns where counted. See
+[docs/decisions/app-shell.md](docs/decisions/app-shell.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
 - `apps/fiatsonus`: the Android app (package `dev.fiatcode.fiatsonus`):
-  engine isolate, sink, playback service, debug screen, and the device tools
-  under `tool/device/`.
+  engine isolate, sink, playback service, main screen, hidden debug page,
+  settings, sleep timer, and the device tools under `tool/device/`.
 - `docs/`: the design reference and the decision records.
 
 ## Checks

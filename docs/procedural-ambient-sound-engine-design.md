@@ -162,7 +162,7 @@ These are starting targets, not measured numbers. Measure on a low-end Android p
 | Sample rate | 44,100 Hz or 48,000 Hz, stereo. Pick whatever the device prefers. |
 | Render block | 256 frames |
 | Output buffer | 100–200 ms. Latency does not matter for ambient playback, except slider response. A big buffer saves battery and survives UI jank. |
-| CPU per soundscape | Under 5% of one core on a low-end phone |
+| Battery per soundscape | The engine's share of the phone's screen-off playback drain, E = (A − S)/A, measured as in unit 2c on the reference phone: under 10 %. Engine CPU (`render_ratio_pct`) stays a diagnostic. |
 | Active voices per soundscape | 64 max (grains + events). Steal the quietest when full. |
 | Filters per grain | 2 max |
 | Memory allocation in the audio loop | None |
@@ -427,10 +427,10 @@ A small command-line tool renders any soundscape with a seed, a duration, and pa
 ## Open questions
 
 - [x] Which audio plugin? `flutter_soloud` (pull stream in the engine isolate); see `docs/decisions/platform-spike.md`.
-- [x] Dart DSP or a native core? A native core: after unit 2b's profiling and fixes the Dart engine measured 15.95 % of one core on the phone, over the 5 % budget; see `docs/decisions/engine-profiling.md`.
+- [x] Dart DSP or a native core? Dart, no engine work: unit 2c measured the engine at 4.40 % of the phone's screen-off playback drain, under the 10 % battery target; see docs/decisions/battery-measurement.md (unit 2b's CPU rule had chosen a native core; see docs/decisions/engine-profiling.md).
 - [x] Build order: engine primitives + waterfall first (unit 1), then ocean, stream, forest, city.
 - [ ] Scene mixing: can users stack soundscapes (for example ocean + forest)? The master supports it. The UI needs a design.
-- [ ] Timer and fade-out length.
+- [x] Timer and fade-out length: Off, 15, 30, 45, 60, 90 min, 2 h, 3 h; wall-clock countdown; a 60 s fade at the end; see "Unit decisions: app-shell (unit 3)".
 - [ ] Presets: named param sets per soundscape (for example "Light drizzle", "Storm"), stored as small JSON files.
 - [ ] Should the app also offer plain white, pink, and brown noise? They are nearly free, since the noise tables already exist.
 - [ ] App name (working name: fiatsonus).
@@ -496,3 +496,18 @@ FLEAD sink=soloud ref_us=<n> jitter_us=<n> underruns=<n> starved_us=<n>      (on
 - A speed change must keep the digest set identical: `digest` renders 28 scripted cases, and their hashes at the new code must equal the baseline's on the desktop and on the phone. A change that alters one sample is a recipe change and goes through this document.
 - Allowed fix classes: A, code shape only (safe pragmas, fields into locals, loop splits at a wrap point, unrolls that keep every floating-point operation and its order, `setRange` for pure copies and zero fills, length guards before a loop); B, exact identities, each with its own edge-value tests; C, skipped work whose result is unused bit for bit. Unsafe VM pragmas need the user's approval.
 - Tools: `tool/digest.dart` (the 28 render hashes, `--check` and `--compare`), `tool/stage_bench.dart` (each stage's cost and the shares by subtraction), and the app's bench target, built with `--target=lib/bench_main.dart`, which runs both on the phone. A normal build holds none of the bench code.
+
+## Unit decisions: app-shell (unit 3)
+
+- Layout: one dark scrolling main screen: soundscape chips, sleep-timer chips, one slider per `ParamSpec`, "Reset to defaults"; Play/Stop (tonal, full width, 72 dp) pinned at the bottom with a status line above it. A long-press on the title opens the hidden debug page: phase, engine counters, last error, the timer's end time and its own Play/Stop.
+- Picker: one chip per entry of `soundscapeIds`. The choice changes only while playback is idle; switching while playing waits for unit 4. On every accepted choice the app sends each of the soundscape's params to the engine, so its targets match the sliders before Play.
+- Settings: `shared_preferences` 2.5.6 (`SharedPreferencesAsync`), one key `settings` holding one JSON string, for example `{"v":1,"soundscape":"waterfall","timerMinutes":0,"params":{"waterfall":{"height":0.5,"spray":0.4,"width":0.7,"distance":0.4}}}`, every catalog soundscape and param in catalog order. Decoding never throws: unparseable, not a map, `v` other than 1 or a read error give the defaults; an unknown soundscape gives the first catalog id; a `timerMinutes` that is not a choice gives Off; unknown soundscape or param ids are dropped; a non-number gives the default; numbers are clamped to 0..1.
+- Write rate: one write per user action (picker change, slider drag end or tap or accessibility step, reset, timer chip), never per drag frame. Writes run one at a time; a failed write is logged and ignored.
+- Sleep timer: choices Off, 15, 30, 45, 60, 90 min, 2 h, 3 h. The choice is a remembered setting; a countdown exists only while playing or interrupted. Play arms a fresh countdown from the choice; a change while playing or interrupted re-arms it from now (Off cancels); a change while idle only stores the choice. Every end of playback (stop in the app or the notification, pause, permanent focus loss, engine error) cancels the countdown and keeps the choice. One Dart `Timer` in `PlaybackHandler` on the UI isolate counts wall-clock time; a focus gain never re-arms it.
+- Timer end: from playing, the engine gets `stop` with `kTimerFade` (60 s) and playback then ends exactly like a user stop. From interrupted, it ends at once like any stop from interrupted, without waiting for the interruption. A stop or a focus loss during the 60 s fade ends it with the normal fade; Play during the fade resumes and arms a fresh countdown.
+- Notification: title `soundscapeName(<id>)`, text `until HH:MM` through `MediaItem.artist` while a countdown runs (Android ignores `displaySubtitle` without `displayTitle`). 12/24 h follows the phone's setting at publish time, minutes truncated: `23:40`, `07:05`; `11:40 PM`, `12:05 AM`. No per-minute updates. The media item is published only at construction, when playback starts and by a timer change while playing or interrupted, never at stop, while idle or from a picker change: after the service has left the foreground, `audio_service` 0.18.19 would post the notification again.
+- Log lines: `FTIMER arm s=<seconds> until=<clock text>`, `FTIMER cancel`, `FTIMER end`, `FSETTINGS loaded <json>`, `FSETTINGS saved <json>`, `FSETTINGS read failed: <error type>`, `FSETTINGS write failed: <error type>`.
+- The last error is cleared when playback reaches `playing`.
+- Theme: dark-only Material 3; colour roles, text styles, spacing and sizes only in `lib/src/ui/app_theme.dart` (`ColorScheme.fromSeed` with seed `0xFF2F6F7E`, dark). The Android launch and normal window themes are `Theme.Black.NoTitleBar` with a black launch background, so no white flash at launch.
+- Battery target: the Performance budget row "Battery per soundscape" above replaces the CPU row (unit 2c, parent contract amended 2026-11-30).
+- Measured on the phone (vivo, Android 16, release, screen off, forced Doze): a 15-minute timer ended after `countdown_s=900.002` with a `fade_s=60.607` fade, zero underruns, overlaps and faults, the notification "Waterfall" / "until 17:41", and no service, notification or wake lock left. Settings survived a force stop and relaunch, and nothing played on its own. See `docs/decisions/app-shell.md`.
