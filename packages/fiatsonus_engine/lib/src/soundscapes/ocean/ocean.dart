@@ -129,6 +129,9 @@ final class Ocean implements Soundscape {
   /// Foam drive `D = min(Σ wave foam drive, 1)` of the last rendered block.
   double get washDrive => _washDrive;
 
+  /// Grains stolen from the voice pool since [prepare].
+  int get stolenVoices => _pool.stolenCount;
+
   /// Blocks in which [layer] was processed.
   int blocksRendered(OceanLayer layer) => _blocks[layer.index];
 
@@ -363,10 +366,10 @@ final class Ocean implements Soundscape {
     _windGain = windGain;
   }
 
-  /// Schedules this block's foam grains; [drive] is the wash drive `D`.
+  /// Schedules this block's foam bubble grains; [drive] is the wash drive
+  /// `D`.
   void _spawnFoam(int frames, double drive) {
     final rng = _foamRng;
-    final white = _noise.white;
     final cloud = _foamCloud;
     for (
       var offset = cloud.nextStart(frames);
@@ -374,33 +377,20 @@ final class Ocean implements Soundscape {
       offset = cloud.nextStart(frames)
     ) {
       final r = rng.nextDouble();
-      final q = rng.range(OceanRecipe.foamMinQ, OceanRecipe.foamMaxQ);
-      final length = rng.range(
-        OceanRecipe.foamMinSeconds,
-        OceanRecipe.foamMaxSeconds,
-      );
-      final drawnAttack = rng.range(
-        OceanRecipe.foamMinAttack,
-        OceanRecipe.foamMaxAttack,
-      );
       final level = rng.range(
         OceanRecipe.foamMinLevel,
         OceanRecipe.foamMaxLevel,
       );
       final pan = rng.range(-OceanRecipe.grainPan, OceanRecipe.grainPan);
-      final channel = rng.nextU32() & 1;
-      final position = rng.nextU32() % white.length;
-      final cap = length * OceanRecipe.grainAttackMaxShare;
-      final attack = drawnAttack < cap ? drawnAttack : cap;
-      _pool.spawn(
-        white,
-        channel,
-        position,
-        BiquadType.bandPass,
-        OceanRecipe.foamBaseHz * powD(OceanRecipe.foamSpanFactor, r),
-        q,
-        attack,
-        length - attack,
+      final f0 =
+          OceanRecipe.bubbleMinHz *
+          powD(OceanRecipe.bubbleMaxHz / OceanRecipe.bubbleMinHz, r);
+      final damping = OceanRecipe.bubbleDamping(f0);
+      _pool.spawnTone(
+        f0,
+        OceanRecipe.bubbleRise * damping * f0,
+        OceanRecipe.bubbleAttackSeconds,
+        OceanRecipe.bubbleSeconds(f0) - OceanRecipe.bubbleAttackSeconds,
         OceanRecipe.foamGain * level * drive,
         pan,
         offset,

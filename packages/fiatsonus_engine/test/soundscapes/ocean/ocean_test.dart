@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
+import 'package:fiatsonus_engine/src/primitives/biquad.dart';
 import 'package:fiatsonus_engine/src/primitives/noise_table.dart';
 import 'package:fiatsonus_engine/src/primitives/rng.dart';
 import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean.dart';
@@ -84,6 +85,27 @@ double _rmsStereo(Float32List l, Float32List r, int from, int to) {
   final a = rms(Float32List.sublistView(l, from, to));
   final b = rms(Float32List.sublistView(r, from, to));
   return math.sqrt((a * a + b * b) / 2);
+}
+
+/// Share of the energy of [left] from 5 s on that passes two cascaded RBJ
+/// biquads (Q 0.7071) of [type] at [hz].
+double _bandShare(Float32List left, int rate, BiquadType type, double hz) {
+  final x = Float32List.fromList(left.sublist(_at(rate, 5)));
+  var total = 0.0;
+  for (final v in x) {
+    total += v * v;
+  }
+  for (var k = 0; k < 2; k++) {
+    (Biquad()
+          ..prepare(rate)
+          ..set(type, hz, 0.7071))
+        .processMono(x, 0, x.length);
+  }
+  var band = 0.0;
+  for (final v in x) {
+    band += v * v;
+  }
+  return band / total;
 }
 
 bool _allFinite(Float32List buf) {
@@ -289,6 +311,12 @@ void main() {
 
       test('foam grains sound only around washes', () {
         final o = _make(rate);
+        // A grain may outlive the wash by its own length.
+        final longest = math.max(
+          OceanRecipe.bubbleMaxSeconds,
+          OceanRecipe.pebbleMaxSeconds,
+        );
+        final quiet = (longest * rate / kBlockFrames).ceil() + 1;
         final bl = Float32List(kBlockFrames);
         final br = Float32List(kBlockFrames);
         var calm = 0;
@@ -299,13 +327,41 @@ void main() {
           calm = o.washDrive == 0.0 ? calm + 1 : 0;
           final grains = o.activeVoices - o.activeWaves;
           if (grains > most) most = grains;
-          if (calm >= 4) {
+          if (calm >= quiet) {
             expect(grains, 0, reason: 'block $b');
             checked++;
           }
         }
         expect(checked, greaterThan(100));
         expect(most, greaterThan(0));
+      });
+
+      test('foam bubbles sit below 2 kHz', () {
+        final o = _make(rate, solo: {OceanLayer.foam}, params: {'distance': 0});
+        final (l, _) = _render(o, _blocks(rate, 60));
+        final low = _bandShare(l, rate, BiquadType.lowPass, 2000);
+        final high = _bandShare(l, rate, BiquadType.highPass, 4000);
+        expect(low, greaterThan(4 * high), reason: 'low $low, high $high');
+      });
+
+      test('wind sits low, not in the hiss band', () {
+        final o = _make(rate, solo: {OceanLayer.wind}, params: {'distance': 0});
+        final (l, _) = _render(o, _blocks(rate, 60));
+        final low = _bandShare(l, rate, BiquadType.lowPass, 1200);
+        final high = _bandShare(l, rate, BiquadType.highPass, 2000);
+        expect(low, greaterThan(high), reason: 'low $low, high $high');
+      });
+
+      test('pebbles sit below the glass band', () {
+        final o = _make(
+          rate,
+          solo: {OceanLayer.pebble},
+          params: {'beach': 1, 'distance': 0},
+        );
+        final (l, _) = _render(o, _blocks(rate, 60));
+        final low = _bandShare(l, rate, BiquadType.lowPass, 2500);
+        final high = _bandShare(l, rate, BiquadType.highPass, 4000);
+        expect(low, greaterThan(2 * high), reason: 'low $low, high $high');
       });
 
       test('foam solo is audible at defaults', () {
@@ -431,5 +487,6 @@ void main() {
       if (v > most) most = v;
     }
     expect(most, greaterThan(OceanRecipe.maxWaves));
+    expect(o.stolenVoices, 0);
   });
 }

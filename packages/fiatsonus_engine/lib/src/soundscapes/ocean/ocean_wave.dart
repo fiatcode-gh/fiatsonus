@@ -14,14 +14,19 @@ import 'ocean_recipe.dart';
 // [OceanWave.render] call.
 final Float32List _sourceL = Float32List(kBlockFrames);
 final Float32List _sourceR = Float32List(kBlockFrames);
+final Float32List _pinkL = Float32List(kBlockFrames);
+final Float32List _pinkR = Float32List(kBlockFrames);
 final Float32List _whiteL = Float32List(kBlockFrames);
 final Float32List _whiteR = Float32List(kBlockFrames);
 final Float32List _thump = Float32List(kBlockFrames);
 
 /// One wave event: build, break and wash of pink and white noise through one
 /// moving stereo low-pass, with an optional brown-noise thump at the break
-/// start through a second, fixed low-pass. Every shape value is evaluated at
-/// block ends and ramped per sample in between; the wave ends on exactly 0.
+/// start through a second, fixed low-pass. The break trades pink for white
+/// (`surfPink`, `whiteMix`) and the wash keeps a bright white share
+/// (`washWhiteEnd`) under a low-pass that never rises. Every shape value is
+/// evaluated at block ends and ramped per sample in between; the wave ends
+/// on exactly 0.
 final class OceanWave {
   final Biquad _lowPass = Biquad();
   final Biquad _thumpLowPass = Biquad();
@@ -53,6 +58,7 @@ final class OceanWave {
   // Frames rendered so far, and the values reached at the last block end.
   int _age = 0;
   double _level = 0.0;
+  double _pink = 1.0;
   double _white = 0.0;
   double _foamDrive = 0.0;
 
@@ -98,7 +104,8 @@ final class OceanWave {
     _length = _build + _break + _wash;
     _size = size;
     _breakHz = breakHz;
-    _washEndHz = washEndHz;
+    // The wash low-pass never rises.
+    _washEndHz = washEndHz < breakHz ? washEndHz : breakHz;
     final amplitude = OceanRecipe.waveGain * size * math.sqrt2;
     _gainL = amplitude * Panner.left(pan);
     _gainR = amplitude * Panner.right(pan);
@@ -120,6 +127,7 @@ final class OceanWave {
     _thumpLowPass.reset();
     _age = 0;
     _level = 0.0;
+    _pink = 1.0;
     _white = 0.0;
     _foamDrive = 0.0;
     _active = true;
@@ -165,10 +173,7 @@ final class OceanWave {
       return OceanRecipe.buildLevel +
           (1.0 - OceanRecipe.buildLevel) * _rise01(age);
     }
-    if (age < _length) {
-      final y = 1.0 - _wash01(age);
-      return y * y;
-    }
+    if (age < _length) return powD(1.0 - _wash01(age), OceanRecipe.washCurve);
     return 0.0;
   }
 
@@ -188,11 +193,23 @@ final class OceanWave {
     return _washEndHz;
   }
 
+  /// Pink-noise amount at [age] frames from the wave start.
+  double pinkAt(int age) {
+    if (age < _build) return 1.0;
+    if (age < _build + _break) {
+      return 1.0 + (OceanRecipe.surfPink - 1.0) * _rise01(age);
+    }
+    return OceanRecipe.surfPink;
+  }
+
   /// White-noise amount at [age] frames from the wave start.
   double whiteAt(int age) {
     if (age < _build) return 0.0;
     if (age < _build + _break) return OceanRecipe.whiteMix * _rise01(age);
-    if (age < _length) return OceanRecipe.whiteMix * (1.0 - _wash01(age));
+    if (age < _length) {
+      return OceanRecipe.whiteMix +
+          (OceanRecipe.washWhiteEnd - OceanRecipe.whiteMix) * _wash01(age);
+    }
     return 0.0;
   }
 
@@ -220,13 +237,18 @@ final class OceanWave {
     final n = avail < rest ? avail : rest;
     final end = _age + n;
     final level = levelAt(end);
+    final pink = pinkAt(end);
     final white = whiteAt(end);
 
     if (audible) {
       final sL = _sourceL;
       final sR = _sourceR;
-      _pinkPos = noise.pink.read(sL, sR, _pinkPos, n, 1.0);
+      clearBlock(sL, n);
+      clearBlock(sR, n);
+      _pinkPos = noise.pink.read(_pinkL, _pinkR, _pinkPos, n, 1.0);
       _whitePos = noise.white.read(_whiteL, _whiteR, _whitePos, n, 1.0);
+      addRamp(_pinkL, sL, n, _pink, pink);
+      addRamp(_pinkR, sR, n, _pink, pink);
       addRamp(_whiteL, sL, n, _white, white);
       addRamp(_whiteR, sR, n, _white, white);
       _lowPass.set(BiquadType.lowPass, lowPassHzAt(end), OceanRecipe.lowPassQ);
@@ -274,6 +296,7 @@ final class OceanWave {
 
     _age = end;
     _level = level;
+    _pink = pink;
     _white = white;
     _foamDrive = foamDriveAt(end);
     if (end >= _length) reset();

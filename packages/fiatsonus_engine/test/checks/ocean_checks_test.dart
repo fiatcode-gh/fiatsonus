@@ -27,6 +27,13 @@ const _grainSweepParams = ['size', 'rhythm', 'distance', 'beach'];
 /// Held in every grain sweep and static render: pebble drag on.
 const _grainSweepBase = {'beach': 1.0};
 
+/// Params of the bubble sweep check; pebbles are off, so beach is held.
+const _bubbleSweepParams = ['size', 'rhythm', 'distance'];
+
+/// Held in every bubble sweep and static render: no pebbles, so the grains
+/// are bubbles only.
+const _bubbleSweepBase = {'beach': 0.0};
+
 /// Static values whose renders set the grain sweep's reference.
 const _grainStaticValues = [0.0, 0.25, 0.5, 0.75, 1.0];
 
@@ -34,21 +41,22 @@ const _grainStaticValues = [0.0, 0.25, 0.5, 0.75, 1.0];
 const _grainSweepTolerance = 1.25;
 
 /// `maxJumpZ` of a [paramId] sweep of [make]'s soundscape, divided by the
-/// largest `maxJumpZ` of its static renders over [_grainStaticValues].
-double _grainSweepRatio(Soundscape Function() make, int rate, String paramId) {
-  final sweep = renderSweep(
-    make(),
-    rate: rate,
-    paramId: paramId,
-    base: _grainSweepBase,
-  );
+/// largest `maxJumpZ` of its static renders over [_grainStaticValues], with
+/// [base] held in both.
+double _grainSweepRatio(
+  Soundscape Function() make,
+  int rate,
+  String paramId,
+  Map<String, double> base,
+) {
+  final sweep = renderSweep(make(), rate: rate, paramId: paramId, base: base);
   var reference = 0.0;
   for (final v in _grainStaticValues) {
     final run = renderMaster(
       make(),
       rate: rate,
       seconds: sweepSeconds,
-      params: {..._grainSweepBase, paramId: v},
+      params: {...base, paramId: v},
     );
     final z = maxJumpZ(run.out, run.frames);
     if (z > reference) reference = z;
@@ -204,7 +212,12 @@ void main() {
     for (final rate in checkRates) {
       for (final paramId in _grainSweepParams) {
         test('$rate Hz: $paramId 0 -> 1 -> 0', () {
-          final ratio = _grainSweepRatio(oceanGrainsOnly, rate, paramId);
+          final ratio = _grainSweepRatio(
+            oceanGrainsOnly,
+            rate,
+            paramId,
+            _grainSweepBase,
+          );
           expect(
             ratio,
             lessThanOrEqualTo(_grainSweepTolerance),
@@ -218,6 +231,38 @@ void main() {
           () => _ClickOnRise(oceanGrainsOnly(), 'size', 0.1),
           rate,
           'size',
+          _grainSweepBase,
+        );
+        expect(
+          ratio,
+          greaterThan(_grainSweepTolerance),
+          reason: 'sweep / static maxJumpZ = $ratio',
+        );
+      });
+
+      for (final paramId in _bubbleSweepParams) {
+        test('$rate Hz: bubbles only, $paramId 0 -> 1 -> 0', () {
+          final ratio = _grainSweepRatio(
+            oceanGrainsOnly,
+            rate,
+            paramId,
+            _bubbleSweepBase,
+          );
+          expect(
+            ratio,
+            lessThanOrEqualTo(_grainSweepTolerance),
+            reason: 'sweep / static maxJumpZ = $ratio',
+          );
+        });
+      }
+
+      test('$rate Hz: bubbles only, a click on a size change fails the '
+          'comparison', () {
+        final ratio = _grainSweepRatio(
+          () => _ClickOnRise(oceanGrainsOnly(), 'size', 0.1),
+          rate,
+          'size',
+          _bubbleSweepBase,
         );
         expect(
           ratio,

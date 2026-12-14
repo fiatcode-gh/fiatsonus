@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
+import '../../primitives/envelope.dart';
 import 'wave_sets.dart';
 
 /// Every number of the ocean recipe (PLAN D2) and its param mappings. The
@@ -22,13 +25,13 @@ abstract final class OceanRecipe {
 
   // Tunable constants: set by measurement, then only by the listening loop.
   static const double waveGain = 1.0;
-  static const double thumpGain = 1.0;
-  static const double swellGain = 0.04;
-  static const double foamGain = 5.6;
-  static const double pebbleGain = 10.0;
-  static const double windGain = 0.13;
+  static const double thumpGain = 0.4;
+  static const double swellGain = 0.0286;
+  static const double foamGain = 0.203;
+  static const double pebbleGain = 4.18;
+  static const double windGain = 0.295;
   static const double wetGain = 0.5;
-  static const double outputTrim = 3.25;
+  static const double outputTrim = 4.86;
 
   // Timing.
   static const double firstGapMinSeconds = 0.5;
@@ -83,11 +86,20 @@ abstract final class OceanRecipe {
   /// Break low-pass target: `breakBaseHz × breakSpanFactor^r`, r in 0..1.
   static const double breakBaseHz = 3000;
   static const double breakSpanFactor = 8 / 3;
-  static const double washEndMinHz = 600;
-  static const double washEndMaxHz = 1000;
+  static const double washEndMinHz = 2000;
+  static const double washEndMaxHz = 3000;
   static const double lowPassQ = 0.7071;
   static const double buildLevel = 0.3;
   static const double whiteMix = 0.5;
+
+  /// White-noise amount at the wash end.
+  static const double washWhiteEnd = 0.5;
+
+  /// Pink-noise amount after the break rise.
+  static const double surfPink = 0.5;
+
+  /// Exponent of the wash level `(1 − x)^washCurve`.
+  static const double washCurve = 1.6;
 
   // Thump.
   static const double thumpLowPassHz = 90;
@@ -96,36 +108,40 @@ abstract final class OceanRecipe {
   static const double thumpDecayMaxSeconds = 1.0;
 
   /// Only waves whose kind draw is at least this may thump.
-  static const double thumpMinDraw = 0.75;
+  static const double thumpMinDraw = 0.8;
 
   // Swell bed.
   static const double swellLowPassHz = 150;
 
-  // Foam grains.
-  static const double foamMaxRate = 800;
+  // Foam: bubble grains, rising sine tones.
+  static const double foamMaxRate = 250;
 
-  /// Foam band-pass centre: `foamBaseHz × foamSpanFactor^r`, r in 0..1.
-  static const double foamBaseHz = 3000;
-  static const double foamSpanFactor = 8 / 3;
-  static const double foamMinQ = 2;
-  static const double foamMaxQ = 5;
-  static const double foamMinSeconds = 0.002;
-  static const double foamMaxSeconds = 0.010;
-  static const double foamMinAttack = 0.0005;
-  static const double foamMaxAttack = 0.001;
+  /// Bubble frequency: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^r`.
+  static const double bubbleMinHz = 550;
+  static const double bubbleMaxHz = 1200;
+
+  /// Bubble rise in Hz per second: `bubbleRise × damping × f0`.
+  static const double bubbleRise = 0.1;
+
+  /// Factor on [bubbleDamping].
+  static const double bubbleDampingScale = 1.0;
+  static const double bubbleAttackSeconds = 0.0005;
+
+  /// Longest bubble grain.
+  static const double bubbleMaxSeconds = 0.12;
   static const double foamMinLevel = 0.6;
   static const double foamMaxLevel = 1.0;
 
   // Pebble grains.
 
   /// Pebble band-pass centre: `pebbleBaseHz × pebbleSpanFactor^r`.
-  static const double pebbleBaseHz = 2000;
+  static const double pebbleBaseHz = 800;
   static const double pebbleSpanFactor = 2.5;
-  static const double pebbleMinQ = 1;
-  static const double pebbleMaxQ = 2;
-  static const double pebbleMinSeconds = 0.001;
-  static const double pebbleMaxSeconds = 0.004;
-  static const double pebbleAttack = 0.0005;
+  static const double pebbleMinQ = 1.5;
+  static const double pebbleMaxQ = 2.5;
+  static const double pebbleMinSeconds = 0.005;
+  static const double pebbleMaxSeconds = 0.012;
+  static const double pebbleAttack = 0.002;
   static const double pebbleMinLevel = 0.5;
   static const double pebbleMaxLevel = 1.0;
 
@@ -138,12 +154,12 @@ abstract final class OceanRecipe {
   // Wind.
 
   /// Wind band-pass centre: `windCentreHz × (1 + windWalkSpan × walk)`.
-  static const double windCentreHz = 3464;
-  static const double windWalkSpan = 0.25;
-  static const double windQ = 0.5;
-  static const double windWalkMinHz = 0.05;
-  static const double windWalkMaxHz = 0.3;
-  static const double windWalkDepth = 0.5;
+  static const double windCentreHz = 600;
+  static const double windWalkSpan = 0.4;
+  static const double windQ = 1.0;
+  static const double windWalkMinHz = 0.02;
+  static const double windWalkMaxHz = 0.08;
+  static const double windWalkDepth = 0.85;
 
   /// Wave slots; see [maxWaveSeconds].
   static const int maxWaves = 3;
@@ -224,6 +240,20 @@ abstract final class OceanRecipe {
   /// Grain bus gain (foam and pebble) for distance [d].
   static double grainDistanceGain(double d) =>
       dbToGain(_grainDistanceDb * _unit(d));
+
+  /// Damping per second of a bubble at [hz] (van den Doel 2005, for a bubble
+  /// of radius 3/[hz] m), times [bubbleDampingScale].
+  static double bubbleDamping(double hz) {
+    final h = clampD(hz, 20, 20000);
+    return bubbleDampingScale * (0.0433 * h + 0.001386 * h * math.sqrt(h));
+  }
+
+  /// Length of a bubble at [hz]: the time its decay takes to reach the
+  /// envelope floor (−80 dB), capped at [bubbleMaxSeconds].
+  static double bubbleSeconds(double hz) => math.min(
+    math.log(1 / Envelope.floor) / bubbleDamping(hz),
+    bubbleMaxSeconds,
+  );
 
   /// Pebble grains per second at full wash drive, for beach [b]; 0 when
   /// [b] is 0.

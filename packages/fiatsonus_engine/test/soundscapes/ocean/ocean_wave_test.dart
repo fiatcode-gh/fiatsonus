@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
@@ -88,6 +89,10 @@ void main() {
         expect(w.levelAt(b + r), closeTo(1.0, 1e-12));
         expect(w.levelAt(b + k - 1), closeTo(1.0, 1e-12));
         expect(w.levelAt(b + k), closeTo(1.0, 1e-12));
+        expect(
+          w.levelAt(b + k + w.washFrames ~/ 2),
+          closeTo(math.pow(0.5, OceanRecipe.washCurve), 1e-3),
+        );
         expect(w.levelAt(end), 0.0);
         expect(w.levelAt(end + 1000), 0.0);
         expect(w.levelAt(end - 1), greaterThan(0.0));
@@ -106,7 +111,8 @@ void main() {
         expect(w.lowPassHzAt(w.lengthFrames), closeTo(_washEndHz, 1e-9));
       });
 
-      test('white amount rises in the break and falls in the wash', () {
+      test('white amount rises in the break and moves to washWhiteEnd in '
+          'the wash', () {
         final w = _wave(rate);
         final b = w.buildFrames;
         final k = w.breakFrames;
@@ -116,7 +122,46 @@ void main() {
         expect(w.whiteAt(b), 0.0);
         expect(w.whiteAt(b + r), closeTo(OceanRecipe.whiteMix, 1e-12));
         expect(w.whiteAt(b + k), closeTo(OceanRecipe.whiteMix, 1e-12));
+        expect(
+          w.whiteAt(b + k + w.washFrames ~/ 2),
+          closeTo((OceanRecipe.whiteMix + OceanRecipe.washWhiteEnd) / 2, 1e-3),
+        );
         expect(w.whiteAt(w.lengthFrames), 0.0);
+      });
+
+      test('pink amount falls to surfPink in the break and stays in the '
+          'wash', () {
+        final w = _wave(rate);
+        final b = w.buildFrames;
+        final k = w.breakFrames;
+        final r = w.riseFrames;
+        expect(w.pinkAt(0), 1.0);
+        expect(w.pinkAt(b), closeTo(1.0, 1e-12));
+        expect(w.pinkAt(b + r), closeTo(OceanRecipe.surfPink, 1e-12));
+        expect(w.pinkAt(b + k), closeTo(OceanRecipe.surfPink, 1e-12));
+        expect(w.pinkAt(w.lengthFrames), closeTo(OceanRecipe.surfPink, 1e-12));
+      });
+
+      test('the wash low-pass never rises above the break low-pass', () {
+        final w = OceanWave()
+          ..prepare(rate)
+          ..begin(
+            offset: 0,
+            size: _size,
+            buildSeconds: 2.0,
+            breakSeconds: 0.5,
+            washSeconds: 4.0,
+            pan: 0.2,
+            breakHz: 5000,
+            washEndHz: 9000,
+            pinkPos: 1000,
+            whitePos: 2000,
+            thump: false,
+            thumpDecaySeconds: 0.7,
+            brownChannel: 1,
+            brownPos: 3000,
+          );
+        expect(w.lowPassHzAt(w.lengthFrames), closeTo(5000, 1e-9));
       });
 
       test('foam drive is size at the wash start and 0 outside the wash', () {

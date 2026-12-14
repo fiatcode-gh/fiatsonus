@@ -1,6 +1,7 @@
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 
-/// The grain layers: short bursts whose own onsets the click metric scores.
+/// The grain layers, bubble and pebble grains: short bursts whose own onsets
+/// the click metric scores.
 const Set<OceanLayer> oceanGrainLayers = {OceanLayer.foam, OceanLayer.pebble};
 
 /// Ocean without its grain layers; the click metric judges it in Ocean's

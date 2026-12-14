@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:fiatsonus_engine/src/core/engine_constants.dart';
 import 'package:fiatsonus_engine/src/primitives/dsp_math.dart';
 import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean_recipe.dart';
 import 'package:test/test.dart';
@@ -83,6 +86,29 @@ void main() {
       expect(f(double.infinity), f(1), reason: '$name(inf)');
       expect(f(double.negativeInfinity), f(0), reason: '$name(-inf)');
     });
+  });
+
+  test('bubble damping and length', () {
+    expect(
+      OceanRecipe.bubbleDamping(1000),
+      closeTo(87.0 * OceanRecipe.bubbleDampingScale, 0.5),
+    );
+    for (final f in [OceanRecipe.bubbleMinHz, OceanRecipe.bubbleMaxHz]) {
+      final toFloor = math.log(1e4) / OceanRecipe.bubbleDamping(f);
+      final seconds = OceanRecipe.bubbleSeconds(f);
+      expect(seconds, lessThanOrEqualTo(OceanRecipe.bubbleMaxSeconds));
+      if (toFloor < OceanRecipe.bubbleMaxSeconds) {
+        expect(seconds, closeTo(toFloor, 1e-12), reason: '$f Hz');
+      }
+    }
+  });
+
+  test('grain voices fit the pool', () {
+    expect(
+      OceanRecipe.foamMaxRate * OceanRecipe.bubbleMaxSeconds +
+          OceanRecipe.pebbleRate(1) * OceanRecipe.pebbleMaxSeconds,
+      lessThanOrEqualTo(0.6 * (kMaxVoices - OceanRecipe.maxWaves)),
+    );
   });
 
   test('three wave slots cover the longest wave at the shortest gap', () {

@@ -321,7 +321,7 @@ Each wave plays pink and white stereo noise through one stereo low-pass (Q 0.707
 | Phase | Length | Recipe |
 | --- | --- | --- |
 | Build | 1.5–4 s | Level 0.3·(t/B)². Low-pass 300·5^(t/B) Hz (300 Hz → 1.5 kHz). Pink only (white amount 0). |
-| Break | 0.3–1 s | Level 0.3 + 0.7·s. Low-pass 1,500·(breakHz/1,500)^s Hz. White amount 0.5·s. Peak amplitude Wave gain 1.0 × size. Thump under it: brown noise (one random channel) → low-pass 90 Hz → envelope (linear rise to 1 in 30 ms, exponential decay over 0.5–1.0 s), Thump gain 1.0 × size, starting at the break start. |
+| Break | 0.3–1 s | Level 0.3 + 0.7·s. Low-pass 1,500·(breakHz/1,500)^s Hz. White amount 0.5·s. Peak amplitude Wave gain 1.0 × size. Thump under it: brown noise (one random channel) → low-pass 90 Hz → envelope (linear rise to 1 in 30 ms, exponential decay over 0.5–1.0 s), Thump gain 0.4 × size, starting at the break start. |
 | Wash | 3–7 s | Level (1 − x)². Low-pass breakHz·(washEndHz/breakHz)^x Hz. White amount 0.5·(1 − x). Foam drive size·(1 − x)². |
 
 Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), the kind draw normal 0.4–0.8, set 0.8–1.0, calm 0.4–0.55; build, break and wash lengths; break low-pass breakHz log-uniform 3–8 kHz (3,000 × (8/3)^r); wash end low-pass washEndHz 600–1,000 Hz; pan centre ±0.4 (balance gains √2 × the equal-power left and right gains); its own pink, white and brown table positions; and the thump roll, decay and channel. A wave thumps when its kind draw is at least 0.75 and the roll is under the thump chance. The thump values are drawn for every wave, so the sequence of wave values never depends on Wave size. A wave starts sample-accurately, its thump at the break start. Foam grains spread wider than the wave (±0.9).
@@ -336,12 +336,12 @@ Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), t
 
 | Layer | Recipe |
 | --- | --- |
-| Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.04. |
-| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 5.6 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
-| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 10.0 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
-| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.13 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
+| Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.0286. |
+| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 0.203 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
+| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 4.18 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
+| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.295 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
 | Distance stage | Whole mix → low-pass (Distance) → shared reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. Foam and pebble render into one grain bus that takes a further distance gain before it joins the mix. |
-| Output | Output trim 3.25 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1, 48 kHz: −20.12). |
+| Output | Output trim 4.86 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1, 48 kHz: −20.12). |
 
 Voice budget: 3 wave slots with 2 filters each (the wave low-pass and the thump low-pass), and one pool of 61 grain voices (64 − 3) shared by foam and pebble, so the active voices never exceed 64.
 
