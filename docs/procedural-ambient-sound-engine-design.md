@@ -73,7 +73,7 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 | `Modulator` | Slow change over time | Two kinds: sine LFO (low-frequency oscillator), and random walk. Depth is always relative to the base value (see safety rules). |
 | `GrainCloud` | Fires many short grains | Poisson timing: gap = −ln(random) / rate. Each grain gets random values inside the ranges the layer gives it. |
 | `EventScheduler` | Fires longer events | Random gap between a min and a max, in seconds, drawn when the previous event fires. A scale factor converts the pending wait at once (rate-free, independent of the sample rate). Events may overlap. |
-| `Voice` / `VoicePool` | Plays one grain or event | Fixed pool, allocated at startup. No memory allocation in the audio loop. When full, steal the quietest voice. |
+| `Voice` / `VoicePool` | Plays one grain or event | Fixed pool, allocated at startup. No memory allocation in the audio loop. When full, steal the quietest voice. A voice reads a noise table through one filter, or plays a sine with a linear pitch rise and no filter; both through one envelope. |
 | `Panner` | Places a sound left to right | Equal-power stereo pan, −1 to +1. Distance = volume drop + low-pass + more reverb send. |
 | `Reverb` | Outdoor space | Cheap algorithmic reverb (for example a small feedback delay network). One shared instance per soundscape, fed by send levels. |
 | `Limiter` | Stops clipping | On the master only. Ceiling −1 dBFS (decibels relative to full scale). Soft knee. |
@@ -89,6 +89,7 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 
 - **Noise burst:** a noise reader → one or two biquads → envelope (attack 0.8–2 ms, exponential decay). This is the building block for drops, splashes, crackles, and ticks.
 - **Bubble:** a noise burst through a narrow band-pass (Q 12–35), with the band-pass frequency rising ×1.03–1.25 over the grain. Never use a pure sine wave for a bubble above about 1.5 kHz: it sounds like a bird chirp.
+- **Sine bubble (ocean foam):** a decaying sine whose pitch rises linearly, `f0·(1 + ξ·d·t)`, with the damping `d` of a real bubble of that pitch; no filter. Chosen by listening on a phone speaker (unit 4).
 
 ## Soundscape and parameter interface
 
@@ -147,7 +148,7 @@ Each rule below comes from a real bug or a bad sound found in the rain prototype
 
 **Sound-quality rules from the prototype**
 
-- **No pure sine sweeps for water.** A sine that sweeps up sounds like a bird chirp. Use narrow-band noise (the bubble grain).
+- **No pure sine sweeps for water.** A sine that sweeps up sounds like a bird chirp. Use narrow-band noise (the bubble grain). Exception: ocean foam uses short decaying sine bubbles at 400–900 Hz with a small rise, chosen by listening (unit 4).
 - **No resonant band-pass on impact sounds.** A resonant filter on a drop sounds like a tap on a tent or fabric.
 - **No instant, bright attacks for soft impacts.** Attack under 1 ms plus energy above 5 kHz sounds like glass. Use 1.5–2 ms attack and a top frequency of 1.5–3.5 kHz.
 - **Randomize every event, but inside a type.** Thunder only sounded varied once it had distinct types (distant rumble, close crack, rolling, multi-strike, echo) with random values inside each type. Pure randomness sounded "the same each time".
@@ -316,15 +317,15 @@ The ocean is a series of overlapping wave events over a constant low swell. Each
 
 **Wave event (the core)**
 
-Each wave plays pink and white stereo noise through one stereo low-pass (Q 0.7071), shaped as below. `t` is the time from the wave's start; `B`, `K` and `W` are the build, break and wash lengths; `R = min(0.12 s, K/2)` is the break rise; `s = smoothstep(min((t − B)/R, 1))` and `x = (t − B − K)/W`. Level, white amount and low-pass are block-end values, ramped per sample.
+Each wave plays pink and white stereo noise through one stereo low-pass (Q 0.7071), shaped as below. `t` is the time from the wave's start; `B`, `K` and `W` are the build, break and wash lengths; `R = min(0.12 s, K/2)` is the break rise; `s = smoothstep(min((t − B)/R, 1))` and `x = (t − B − K)/W`. Level, pink amount, white amount and low-pass are block-end values, ramped per sample.
 
 | Phase | Length | Recipe |
 | --- | --- | --- |
-| Build | 1.5–4 s | Level 0.3·(t/B)². Low-pass 300·5^(t/B) Hz (300 Hz → 1.5 kHz). Pink only (white amount 0). |
-| Break | 0.3–1 s | Level 0.3 + 0.7·s. Low-pass 1,500·(breakHz/1,500)^s Hz. White amount 0.5·s. Peak amplitude Wave gain 1.0 × size. Thump under it: brown noise (one random channel) → low-pass 90 Hz → envelope (linear rise to 1 in 30 ms, exponential decay over 0.5–1.0 s), Thump gain 0.4 × size, starting at the break start. |
-| Wash | 3–7 s | Level (1 − x)². Low-pass breakHz·(washEndHz/breakHz)^x Hz. White amount 0.5·(1 − x). Foam drive size·(1 − x)². |
+| Build | 1.5–4 s | Level 0.3·(t/B)². Low-pass 300·5^(t/B) Hz (300 Hz → 1.5 kHz). Pink only (pink amount 1, white amount 0). |
+| Break | 0.3–1 s | Level 0.3 + 0.7·s. Low-pass 1,500·(breakHz/1,500)^s Hz. Pink amount 1 + (0.5 − 1)·s, white amount 0.5·s, so the surf turns from pink to an even pink and white mix. Peak amplitude Wave gain 1.0 × size. Thump under it: brown noise (one random channel) → low-pass 90 Hz → envelope (linear rise to 1 in 30 ms, exponential decay over 0.5–1.0 s), Thump gain 0.4 × size, starting at the break start. |
+| Wash | 3–7 s | Level (1 − x)^1.6. Low-pass breakHz·(washEndHz/breakHz)^x Hz. Pink amount 0.5, white amount 0.5 + (0.5 − 0.5)·x (the wash stays bright as it fades). Foam drive size·(1 − x)². |
 
-Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), the kind draw normal 0.4–0.8, set 0.8–1.0, calm 0.4–0.55; build, break and wash lengths; break low-pass breakHz log-uniform 3–8 kHz (3,000 × (8/3)^r); wash end low-pass washEndHz 600–1,000 Hz; pan centre ±0.4 (balance gains √2 × the equal-power left and right gains); its own pink, white and brown table positions; and the thump roll, decay and channel. A wave thumps when its kind draw is at least 0.75 and the roll is under the thump chance. The thump values are drawn for every wave, so the sequence of wave values never depends on Wave size. A wave starts sample-accurately, its thump at the break start. Foam grains spread wider than the wave (±0.9).
+Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), the kind draw normal 0.4–0.8, set 0.8–1.0, calm 0.4–0.55; build, break and wash lengths; break low-pass breakHz log-uniform 3–8 kHz (3,000 × (8/3)^r); wash end low-pass washEndHz 2000.0–3000.0 Hz, never above the wave's break low-pass, so the wash low-pass never rises; pan centre ±0.4 (balance gains √2 × the equal-power left and right gains); its own pink, white and brown table positions; and the thump roll, decay and channel. Only waves whose kind draw is at least 0.8 may thump: a wave thumps when its kind draw is at least 0.8 and the roll is under the thump chance. The thump values are drawn for every wave, so the sequence of wave values never depends on Wave size. A wave starts sample-accurately, its thump at the break start. Foam grains spread wider than the wave (±0.9).
 
 **Wave timing**
 
@@ -337,21 +338,21 @@ Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), t
 | Layer | Recipe |
 | --- | --- |
 | Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.0268. |
-| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 0.197 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
-| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 3.94 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
-| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.36 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
+| Foam | Bubble grains (the sine bubble): a decaying sine, pitch f0 log-uniform 400–900 Hz, damping d = 0.7 × (0.0433·f0 + 0.001386·f0^1.5) per second (a real bubble of that pitch), length the time the decay takes to reach −80 dB, capped at 0.18 s, pitch rising linearly as f0·(1 + 0.15·d·t), attack 0.5 ms then exponential decay. 160 × D per second, level Foam gain 0.197 × 0.6–1.0 × D, pan −0.9 to +0.9, no filter. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
+| Pebble drag | Click grains from white noise during the wash: band-pass 800–2,000 Hz (800 × 2.5^r, log-uniform), Q 1.5–2.5, 5–12 ms (attack 2 ms, at most a third of the length, exponential decay), pebble rate × D per second, level Pebble gain 3.94 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
+| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 500·(1 + 0.4·walk) Hz, Q 1.4 → level Wind gain 0.36 × Wind on a random walk (depth 95%, 0.015–0.06 Hz). Off at Wind 0. |
 | Distance stage | Whole mix → low-pass (Distance) → shared reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. Foam and pebble render into one grain bus that takes a further distance gain before it joins the mix. |
-| Output | Output trim 4.86 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1, 48 kHz: −20.12). |
+| Output | Output trim 4.86 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1: −20.11 at 48 kHz, −19.99 at 44.1 kHz). |
 
-Voice budget: 3 wave slots with 2 filters each (the wave low-pass and the thump low-pass), and one pool of 61 grain voices (64 − 3) shared by foam and pebble, so the active voices never exceed 64.
+Voice budget: 3 wave slots with 2 filters each (the wave low-pass and the thump low-pass), and one pool of 61 grain voices (64 − 3) shared by foam and pebble, so the active voices never exceed 64. Bubble voices play a sine and use no filter; pebble voices use one band-pass.
 
-Balance targets at default params, relative to the waves alone (LUFS, seed 1): swell 14–18 LU under, foam 10–16 LU under, wind 14–20 LU under; pebble at Beach 1 8–14 LU under. Levels are tuned by listening and changed here and in the code together.
+Balance targets at default params, relative to the waves alone (LUFS, seed 1, 48 kHz, 10–120 s): swell 16 ± 3 LU under, foam 13 ± 3 LU under, wind 17 ± 3 LU under; pebble at Beach 1 15 ± 3 LU under (measured at lock: 16.02, 12.97, 17.01 and 14.98). Levels are tuned by listening and changed here and in the code together.
 
 **Params**
 
 | Param | Default | Maps to |
 | --- | --- | --- |
-| Wave size | 0.5 | Size scale 0.25 + 0.75·s on every wave's kind draw; peak amplitude Wave gain × size. Thump chance 0.2 + 0.6·s for waves whose kind draw is at least 0.75. |
+| Wave size | 0.5 | Size scale 0.25 + 0.75·s on every wave's kind draw; peak amplitude Wave gain × size. Thump chance 0.2 + 0.6·s for waves whose kind draw is at least 0.8. |
 | Wave rhythm | 0.5 | gapScale 1.4 × 0.5^r on every gap: ×1.4 (calm) → ×0.7 (busy). |
 | Distance | 0.3 | Beach (0) to cliff top (1). Low-pass 12,000 × 0.125^d Hz (12 kHz → 1.5 kHz). Reverb send 0.1 + 0.5·d. Level −12·d dB. Foam and pebble a further −18·d dB, so the foam fades first. |
 | Beach | 0 | 0 = sand, 1 = pebbles. Pebble rate 100 + 400·b per second at full wash drive (none at 0). Pebble level Pebble gain × b. |

@@ -79,6 +79,18 @@ void main() {
     );
   });
 
+  test('foam row describes the sine bubble', () {
+    final foam = _row(_rows(section, '| Layer | Recipe |'), 'Foam');
+    expect(foam, contains('sine'));
+    expect(
+      foam,
+      contains(
+        '${OceanRecipe.bubbleMinHz.toInt()}–'
+        '${OceanRecipe.bubbleMaxHz.toInt()} Hz',
+      ),
+    );
+  });
+
   test('acceptance list is unchanged from the source design doc', () {
     final acceptance = section.substring(section.indexOf('**Acceptance**'));
     final prefix = RegExp(r'^- \[[ x]\] ');
