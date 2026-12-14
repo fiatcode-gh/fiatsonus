@@ -21,11 +21,11 @@ abstract final class StreamRecipe {
   static const int distanceIndex = 3;
 
   // Tunable constants: set by measurement, then only by the listening loop.
-  static const double bubbleGain = 1.0;
-  static const double bedGain = 1.0;
-  static const double splashGain = 1.0;
+  static const double bubbleGain = 0.4;
+  static const double bedGain = 0.226;
+  static const double splashGain = 3.77;
   static const double wetGain = 0.5;
-  static const double outputTrim = 1.0;
+  static const double outputTrim = 1.61;
 
   // Gurgle: bubble grains.
 

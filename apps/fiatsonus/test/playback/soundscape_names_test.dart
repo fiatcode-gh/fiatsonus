@@ -19,6 +19,10 @@ void main() {
     expect(soundscapeName('ocean'), 'Ocean');
   });
 
+  test('stream is named Stream', () {
+    expect(soundscapeName('stream'), 'Stream');
+  });
+
   test('an unknown id names itself', () {
     expect(soundscapeName('nowhere'), 'nowhere');
   });
