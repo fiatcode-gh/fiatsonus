@@ -10,8 +10,21 @@ import 'panner.dart';
 /// Frames over which a stolen voice fades to zero.
 const int _stealFade = 64;
 
-/// One grain: a mono table read through one filter and one envelope, panned
-/// into the stereo mix.
+/// Highest tone pitch as a fraction of the sample rate.
+const double _toneMaxInc = 0.45;
+
+/// `sin(2πp)` for `p` in `[0, 1)` within 0.0011: a parabola sharpened by one
+/// correction term. Pure arithmetic, so every platform renders the same.
+@pragma('vm:prefer-inline')
+double _sine01(double p) {
+  final u = p < 0.5 ? p : p - 1.0;
+  final z = 2.0 * u;
+  final y = 4.0 * z * (1.0 - z.abs());
+  return y + 0.225 * (y * y.abs() - y);
+}
+
+/// One grain: a mono noise table read through one filter, or a rising sine
+/// with no filter, either through one envelope, panned into the stereo mix.
 final class Voice {
   final Biquad filter = Biquad();
   final Envelope envelope = Envelope();
@@ -21,6 +34,18 @@ final class Voice {
   double gainL = 0.0;
   double gainR = 0.0;
 
+  /// Plays a sine instead of [table].
+  bool tone = false;
+
+  /// Sine phase in cycles, `[0, 1)`.
+  double phase = 0.0;
+
+  /// Phase advance per frame, in cycles.
+  double inc = 0.0;
+
+  /// Growth of [inc] per frame while it is below [_toneMaxInc].
+  double incStep = 0.0;
+
   /// Frames still to wait before the first rendered frame.
   int start = 0;
 
@@ -28,10 +53,24 @@ final class Voice {
   bool unrendered = false;
   bool active = false;
 
-  /// Reads, filters and envelopes `scratch[from..to)`.
-  void _shape(NoiseTable source, Float32List scratch, int from, int to) {
-    position = source.readMono(scratch, channel, position, from, to);
-    filter.processMono(scratch, from, to);
+  /// Writes the sine (tone) or reads and filters [table] (noise) into
+  /// `scratch[from..to)`, then envelopes it.
+  void _shape(Float32List scratch, int from, int to) {
+    if (tone) {
+      var p = phase, d = inc;
+      final step = incStep;
+      for (var i = from; i < to; i++) {
+        scratch[i] = _sine01(p);
+        p += d;
+        if (p >= 1.0) p -= 1.0;
+        if (d < _toneMaxInc) d += step;
+      }
+      phase = p;
+      inc = d;
+    } else {
+      position = table!.readMono(scratch, channel, position, from, to);
+      filter.processMono(scratch, from, to);
+    }
     envelope.process(scratch, from, to);
   }
 }
@@ -48,6 +87,7 @@ final class VoicePool {
   int _accFrames = 0;
   int _active = 0;
   int _stolen = 0;
+  int _rate = 48000;
 
   /// [capacity] must be 1..[kMaxVoices], else [ArgumentError].
   VoicePool({int capacity = kMaxVoices})
@@ -60,6 +100,7 @@ final class VoicePool {
             );
 
   void prepare(int sampleRate) {
+    _rate = sampleRate;
     for (var i = 0; i < _voices.length; i++) {
       final v = _voices[i];
       v.filter.prepare(sampleRate);
@@ -93,6 +134,54 @@ final class VoicePool {
   ) {
     final ch = channel & 1;
     final pos = tablePos % table.length;
+    final voice = _claim(attackSeconds, decaySeconds, level, pan, offset);
+    if (voice == null) return;
+    voice
+      ..tone = false
+      ..table = table
+      ..channel = ch
+      ..position = pos;
+    voice.filter
+      ..reset()
+      ..set(filterType, freqHz, q);
+  }
+
+  /// Schedules a sine grain [offset] frames into the next [render] call: it
+  /// starts at [freqHz] (clamped 20 Hz..0.45 × rate, NaN → 20 Hz) and rises
+  /// linearly by [riseHzPerSecond] (clamped 0..1e6, NaN → 0) until it reaches
+  /// 0.45 × rate. No filter. Envelope, level, pan, offset and stealing as [spawn].
+  void spawnTone(
+    double freqHz,
+    double riseHzPerSecond,
+    double attackSeconds,
+    double decaySeconds,
+    double level,
+    double pan,
+    int offset,
+  ) {
+    final rate = _rate;
+    final f = clampD(freqHz, 20.0, _toneMaxInc * rate);
+    final rise = clampD(riseHzPerSecond, 0.0, 1e6);
+    final voice = _claim(attackSeconds, decaySeconds, level, pan, offset);
+    if (voice == null) return;
+    voice
+      ..tone = true
+      ..table = null
+      ..phase = 0.0
+      ..inc = f / rate
+      ..incStep = rise / (rate * rate);
+  }
+
+  /// Claims a free voice, or steals the quietest rendered one (fading it out
+  /// first), and sets its pan, start and envelope. Null when every voice is
+  /// still unrendered.
+  Voice? _claim(
+    double attackSeconds,
+    double decaySeconds,
+    double level,
+    double pan,
+    int offset,
+  ) {
     final attack = clampD(attackSeconds, 0.0005, 1.0);
     final decay = clampD(decaySeconds, 0.001, 10.0);
     final lvl = clampD(level, 0.0, 4.0);
@@ -116,7 +205,7 @@ final class VoicePool {
           voice = v;
         }
       }
-      if (voice == null) return;
+      if (voice == null) return null;
       start = start > _stealFade ? start : _stealFade;
       _fadeOut(voice, start);
       _stolen++;
@@ -125,32 +214,26 @@ final class VoicePool {
     }
 
     voice
-      ..table = table
-      ..channel = ch
-      ..position = pos
       ..gainL = Panner.left(pan)
       ..gainR = Panner.right(pan)
       ..start = start
       ..unrendered = true
       ..active = true;
-    voice.filter
-      ..reset()
-      ..set(filterType, freqHz, q);
     voice.envelope
       ..begin(0.0)
       ..lineTo(lvl, attack)
       ..expTo(lvl * Envelope.floor, decay);
+    return voice;
   }
 
   /// Renders the stolen [voice] for frames `0..k` into the accumulators,
   /// fading the last [_stealFade] of them from 1 to 0 on frame `k - 1`.
   void _fadeOut(Voice voice, int k) {
-    final source = voice.table;
     final remaining = voice.envelope.remainingFrames;
     final end = k < remaining ? k : remaining;
-    if (source != null && end > 0) {
+    if ((voice.tone || voice.table != null) && end > 0) {
       final scratch = _scratch;
-      voice._shape(source, scratch, 0, end);
+      voice._shape(scratch, 0, end);
       final accL = _accL, accR = _accR;
       final gl = voice.gainL, gr = voice.gainR;
       final fadeStart = k - _stealFade;
@@ -179,12 +262,11 @@ final class VoicePool {
         active++;
         continue;
       }
-      final source = v.table;
       final from = v.start;
       final remaining = v.envelope.remainingFrames;
       final to = from + remaining < frames ? from + remaining : frames;
-      if (source != null && from < to) {
-        v._shape(source, scratch, from, to);
+      if ((v.tone || v.table != null) && from < to) {
+        v._shape(scratch, from, to);
         final gl = v.gainL, gr = v.gainR;
         for (var i = from; i < to; i++) {
           final s = scratch[i];
@@ -195,8 +277,10 @@ final class VoicePool {
       v.start = 0;
       v.unrendered = false;
       if (v.envelope.isDone) {
-        v.active = false;
-        v.table = null;
+        v
+          ..active = false
+          ..tone = false
+          ..table = null;
       } else {
         active++;
       }
@@ -228,6 +312,7 @@ final class VoicePool {
         ..active = false
         ..unrendered = false
         ..start = 0
+        ..tone = false
         ..table = null;
       v.envelope.reset();
       v.filter.reset();

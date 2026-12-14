@@ -1,8 +1,11 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
 import 'package:fiatsonus_engine/src/primitives/biquad.dart';
+import 'package:fiatsonus_engine/src/primitives/envelope.dart';
 import 'package:fiatsonus_engine/src/primitives/noise_table.dart';
+import 'package:fiatsonus_engine/src/primitives/panner.dart';
 import 'package:fiatsonus_engine/src/primitives/voice_pool.dart';
 import 'package:test/test.dart';
 
@@ -87,6 +90,31 @@ int _lastNonZero(Float32List buf) {
   }
   return -1;
 }
+
+/// Sign changes of [buf] over `[from, to)`, skipping exact zeros.
+int _crossings(Float32List buf, int from, int to) {
+  var count = 0;
+  var sign = 0;
+  for (var i = from; i < to; i++) {
+    final s = buf[i] > 0 ? 1 : (buf[i] < 0 ? -1 : 0);
+    if (s == 0) continue;
+    if (sign != 0 && s != sign) count++;
+    sign = s;
+  }
+  return count;
+}
+
+/// Spawns a tone grain with the noise grain helper's envelope defaults.
+void _tone(
+  VoicePool pool, {
+  double freq = 1000,
+  double rise = 0,
+  double attack = 0.002,
+  double decay = 0.02,
+  double level = 0.5,
+  double pan = 0,
+  int offset = 0,
+}) => pool.spawnTone(freq, rise, attack, decay, level, pan, offset);
 
 void main() {
   for (final rate in [44100, 48000]) {
@@ -314,5 +342,170 @@ void main() {
       expect(l[i].isFinite && r[i].isFinite, isTrue, reason: 'frame $i');
     }
     expect(_peak(l) + _peak(r), greaterThan(0));
+  });
+
+  for (final rate in [44100, 48000]) {
+    group('tone at $rate Hz', () {
+      VoicePool pool({int capacity = kMaxVoices}) =>
+          VoicePool(capacity: capacity)..prepare(rate);
+
+      test('tone grain: sine under its envelope, delayed, ends on exact '
+          'zeros', () {
+        final p = pool();
+        _tone(p, offset: 100);
+        final (l, r) = _render(p, 12);
+        final env = Envelope()
+          ..prepare(rate)
+          ..begin(0.0)
+          ..lineTo(0.5, 0.002)
+          ..expTo(0.5 * Envelope.floor, 0.02);
+        final length = env.remainingFrames;
+        final e = Float32List(length)..fillRange(0, length, 1.0);
+        env.process(e, 0, length);
+        final g = Panner.left(0);
+        for (var i = 0; i < l.length; i++) {
+          final n = i - 100;
+          final ref = n < 0 || n >= length
+              ? 0.0
+              : g * e[n] * math.sin(2 * math.pi * 1000 * n / rate);
+          expect((l[i] - ref).abs(), lessThanOrEqualTo(1e-3), reason: '$i');
+          expect(r[i], l[i], reason: 'right $i');
+          if (n < 0 || n >= length) expect(l[i], 0.0, reason: 'frame $i');
+        }
+        expect(_peak(l), greaterThan(0.3));
+        expect(p.activeCount, 0);
+      });
+
+      test('tone rise: zero crossings follow the linear pitch rise', () {
+        int crossingsAt(int r) {
+          final p = VoicePool()..prepare(r);
+          _tone(p, freq: 500, rise: 20000, attack: 0.0005, decay: 0.5);
+          final (l, _) = _render(p, (0.1 * r) ~/ kBlockFrames + 1);
+          return _crossings(l, 0, (0.1 * r).round());
+        }
+
+        final here = crossingsAt(rate);
+        expect(here, inInclusiveRange(298, 302));
+        final other = crossingsAt(rate == 44100 ? 48000 : 44100);
+        expect((here - other).abs(), lessThanOrEqualTo(1));
+      });
+
+      test('tone rise stops at 0.45 × rate', () {
+        final p = pool();
+        _tone(p, freq: 15000, rise: 1e6, attack: 0.0005, decay: 0.05);
+        final (l, r) = _render(p, (0.06 * rate) ~/ kBlockFrames + 1);
+        for (var i = 0; i < l.length; i++) {
+          expect(l[i].isFinite && r[i].isFinite, isTrue, reason: '$i');
+          expect(l[i].abs(), lessThanOrEqualTo(0.5), reason: 'left $i');
+          expect(r[i].abs(), lessThanOrEqualTo(0.5), reason: 'right $i');
+        }
+        final end = _lastNonZero(l) + 1;
+        final window = (0.01 * rate).round();
+        expect(end, greaterThan(window));
+        expect(
+          _crossings(l, end - window, end),
+          lessThanOrEqualTo(2 * 0.4505 * rate * 0.01 + 2),
+        );
+      });
+
+      for (final chunk in [1, 100, 256]) {
+        test('tone render is the same in $chunk-frame calls', () {
+          final a = pool();
+          final b = pool();
+          for (final q in [a, b]) {
+            _tone(q, freq: 700, rise: 5000, decay: 0.05, offset: 30);
+          }
+          final (aL, aR) = _render(a, 12);
+          final (bL, bR) = _renderChunked(b, 12 * kBlockFrames, chunk);
+          expect(bL, orderedEquals(aL));
+          expect(bR, orderedEquals(aR));
+        });
+      }
+
+      test('a voice reused across sources plays like a fresh one', () {
+        final reused = pool(capacity: 1);
+        _tone(reused, rise: 3000);
+        _render(reused, 12);
+        expect(reused.activeCount, 0);
+        _grain(reused, rate, offset: 5);
+        final fresh = pool(capacity: 1);
+        _grain(fresh, rate, offset: 5);
+        final (rL, rR) = _render(reused, 12);
+        final (fL, fR) = _render(fresh, 12);
+        expect(rL, orderedEquals(fL));
+        expect(rR, orderedEquals(fR));
+
+        expect(reused.activeCount, 0);
+        _tone(reused, rise: 3000, offset: 5);
+        final freshTone = pool(capacity: 1);
+        _tone(freshTone, rise: 3000, offset: 5);
+        final (tL, tR) = _render(reused, 12);
+        final (gL, gR) = _render(freshTone, 12);
+        expect(tL, orderedEquals(gL));
+        expect(tR, orderedEquals(gR));
+      });
+    });
+  }
+
+  test('steal: a tone voice fades out before the new grain', () {
+    final a = pool(capacity: 2);
+    final b = pool(capacity: 2);
+    _tone(a, freq: 300, decay: 1, level: 0.2);
+    _tone(a, freq: 500, decay: 1, level: 0.8);
+    _tone(b, freq: 500, decay: 1, level: 0.8);
+    _render(a, 10);
+    _render(b, 10);
+
+    _tone(a, freq: 800, decay: 1, level: 1.0, offset: 10);
+    _tone(b, freq: 800, decay: 1, level: 1.0, offset: 64);
+    expect(a.stolenCount, 1);
+    expect(a.activeCount, 2);
+    final (aL, aR) = _render(a, 6);
+    final (bL, bR) = _render(b, 6);
+    expect(a.activeCount, 2);
+
+    for (var i = 0; i < aL.length; i++) {
+      expect(aL[i].isFinite && aR[i].isFinite, isTrue, reason: 'frame $i');
+    }
+    for (var i = 64; i < aL.length; i++) {
+      expect(aL[i], closeTo(bL[i], 1e-6), reason: 'left $i');
+      expect(aR[i], closeTo(bR[i], 1e-6), reason: 'right $i');
+    }
+    var heard = 0.0;
+    final bound = 0.2 * Panner.left(0);
+    for (var i = 0; i < 64; i++) {
+      final d = (aL[i] - bL[i]).abs();
+      if (d > heard) heard = d;
+      expect(d, lessThanOrEqualTo(bound * (63 - i) / 63 + 1e-6), reason: '$i');
+    }
+    expect(heard, greaterThan(0.01));
+    expect(aL[63] - bL[63], closeTo(0, 1e-6));
+  });
+
+  test('tone: out-of-range inputs do not throw and stay finite', () {
+    final p = pool(capacity: 4);
+    const nan = double.nan, inf = double.infinity;
+    p.spawnTone(nan, nan, nan, nan, nan, nan, -3);
+    p.spawnTone(inf, inf, inf, inf, inf, inf, 9999);
+    p.spawnTone(-inf, -inf, -inf, -inf, -inf, -inf, 9999);
+    p.spawnTone(-inf, -inf, 0.001, 0.1, 100, nan, -3);
+    final (l, r) = _render(p, 20);
+    for (var i = 0; i < l.length; i++) {
+      expect(l[i].isFinite && r[i].isFinite, isTrue, reason: 'frame $i');
+    }
+    expect(_peak(l) + _peak(r), greaterThan(0));
+  });
+
+  test('reset silences tone voices', () {
+    final p = pool(capacity: 4);
+    for (var i = 0; i < 6; i++) {
+      _tone(p, decay: 1, level: 1, offset: 5);
+      _render(p, 1);
+    }
+    p.reset();
+    expect(p.activeCount, 0);
+    final (l, r) = _render(p, 3);
+    expect(l, everyElement(0.0));
+    expect(r, everyElement(0.0));
   });
 }
