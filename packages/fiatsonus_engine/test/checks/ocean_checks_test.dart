@@ -15,8 +15,9 @@ const _config = SoundscapeCheckConfig(
   edgeLufsMin: -50.0,
   edgeLufsMax: -8.0,
   levelSeconds: 600,
-  // At 0.5 the 48 kHz default render peaks at 16149, past the limiter's
-  // linear region the fade-law check assumes; 0.49 peaks at 15826.
+  // Kept at 0.49 while the fade-law check passes at both rates (the limiter
+  // must stay linear, peak under 16000). The 55 s default render peaks at
+  // 12049 (44.1 kHz) and 12941 (48 kHz) at 0.49.
   stressGain: 0.49,
   makeClickScape: oceanWithoutGrains,
 );

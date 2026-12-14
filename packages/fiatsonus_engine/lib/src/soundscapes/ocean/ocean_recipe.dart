@@ -26,10 +26,10 @@ abstract final class OceanRecipe {
   // Tunable constants: set by measurement, then only by the listening loop.
   static const double waveGain = 1.0;
   static const double thumpGain = 0.4;
-  static const double swellGain = 0.0286;
-  static const double foamGain = 0.203;
-  static const double pebbleGain = 4.18;
-  static const double windGain = 0.295;
+  static const double swellGain = 0.0268;
+  static const double foamGain = 0.197;
+  static const double pebbleGain = 3.94;
+  static const double windGain = 0.36;
   static const double wetGain = 0.5;
   static const double outputTrim = 4.86;
 
@@ -114,21 +114,21 @@ abstract final class OceanRecipe {
   static const double swellLowPassHz = 150;
 
   // Foam: bubble grains, rising sine tones.
-  static const double foamMaxRate = 250;
+  static const double foamMaxRate = 160;
 
   /// Bubble frequency: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^r`.
-  static const double bubbleMinHz = 550;
-  static const double bubbleMaxHz = 1200;
+  static const double bubbleMinHz = 400;
+  static const double bubbleMaxHz = 900;
 
   /// Bubble rise in Hz per second: `bubbleRise × damping × f0`.
-  static const double bubbleRise = 0.1;
+  static const double bubbleRise = 0.15;
 
   /// Factor on [bubbleDamping].
-  static const double bubbleDampingScale = 1.0;
+  static const double bubbleDampingScale = 0.7;
   static const double bubbleAttackSeconds = 0.0005;
 
   /// Longest bubble grain.
-  static const double bubbleMaxSeconds = 0.12;
+  static const double bubbleMaxSeconds = 0.18;
   static const double foamMinLevel = 0.6;
   static const double foamMaxLevel = 1.0;
 
@@ -154,12 +154,12 @@ abstract final class OceanRecipe {
   // Wind.
 
   /// Wind band-pass centre: `windCentreHz × (1 + windWalkSpan × walk)`.
-  static const double windCentreHz = 600;
+  static const double windCentreHz = 500;
   static const double windWalkSpan = 0.4;
-  static const double windQ = 1.0;
-  static const double windWalkMinHz = 0.02;
-  static const double windWalkMaxHz = 0.08;
-  static const double windWalkDepth = 0.85;
+  static const double windQ = 1.4;
+  static const double windWalkMinHz = 0.015;
+  static const double windWalkMaxHz = 0.06;
+  static const double windWalkDepth = 0.95;
 
   /// Wave slots; see [maxWaveSeconds].
   static const int maxWaves = 3;

@@ -336,10 +336,10 @@ Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), t
 
 | Layer | Recipe |
 | --- | --- |
-| Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.0286. |
-| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 0.203 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
-| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 4.18 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
-| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.295 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
+| Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.0268. |
+| Foam | Dense fizz grains from white noise: band-pass 3–8 kHz (log-uniform), Q 2–5, 2–10 ms (attack 0.5–1 ms, at most a third of the length, exponential decay), 800 × D per second, level Foam gain 0.197 × 0.6–1.0 × D, pan −0.9 to +0.9. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
+| Pebble drag | Click grains from white noise during the wash: band-pass 2–5 kHz (log-uniform), Q 1–2, 1–4 ms (attack 0.5 ms, at most a third of the length), pebble rate × D per second, level Pebble gain 3.94 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
+| Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 3,464·(1 + 0.25·walk) Hz, Q 0.5 → level Wind gain 0.36 × Wind on a random walk (depth 50%, 0.05–0.3 Hz). Off at Wind 0. |
 | Distance stage | Whole mix → low-pass (Distance) → shared reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. Foam and pebble render into one grain bus that takes a further distance gain before it joins the mix. |
 | Output | Output trim 4.86 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1, 48 kHz: −20.12). |
 
