@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Switches soundscape while playing, screen on: plays the waterfall (default
-# sliders, timer Off) for 20 s, switches to Ocean and back, and judges each
+# sliders, timer Off) for 20 s, switches to <scape> and back, and judges each
 # switch by its FSWITCH line, the notification title and the foreground
 # service. Checks no FSTATE line was logged between playing and the Stop, and
 # after the Stop that the last FSTAT has no underruns, overlaps or faults in
 # one session, the last FLEAD no underruns, and the service, the notification
 # and the wake lock are gone. Prints a RESULT line and PASS.
-# Usage: tool/device/switch_run.sh <outdir>
+# Usage: tool/device/switch_run.sh <outdir> <scape>
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
-[ $# -eq 1 ] || die "usage: switch_run.sh <outdir>"
+[ $# -eq 2 ] || die "usage: switch_run.sh <outdir> <scape>"
+target=$2
+[[ $target =~ ^[a-z]+$ ]] || die "not a soundscape id: $target"
+[ "$target" != waterfall ] || die "the soundscape must differ from waterfall"
 out=$(outdir "$1")
 require_device
 
@@ -20,8 +23,8 @@ a shell logcat -G 16M
 a shell logcat -c
 wake_unlock
 start_app
-# Ocean first, so both soundscapes play with their default sliders.
-select_soundscape ocean
+# <scape> first, so both soundscapes play with their default sliders.
+select_soundscape "$target"
 select_soundscape waterfall
 timer_off
 
@@ -31,11 +34,9 @@ log_after_match
 playing_since=$LOG_SINCE
 sleep 20
 
-for to in ocean waterfall; do
-  case $to in
-    ocean) from=waterfall title=Ocean ;;
-    waterfall) from=ocean title=Waterfall ;;
-  esac
+for to in "$target" waterfall; do
+  if [ "$to" = waterfall ]; then from=$target; else from=waterfall; fi
+  title=$(soundscape_title "$to")
   "$DEVICE_DIR/ui_tap.sh" "soundscape-$to"
   wait_log "FSWITCH from=$from to=$to phase=playing" 5 >"$out/switch_$to.txt"
   log_after_match

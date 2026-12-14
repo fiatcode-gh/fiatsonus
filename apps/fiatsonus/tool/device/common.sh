@@ -136,6 +136,17 @@ select_soundscape() {
   say "soundscape $id selected with default sliders"
 }
 
+# soundscape_title <id>: the notification title of soundscape <id>, as the
+# app's soundscape_names.dart names it.
+soundscape_title() {
+  case $1 in
+    waterfall) echo Waterfall ;;
+    ocean) echo Ocean ;;
+    stream) echo Stream ;;
+    *) die "no title for soundscape $1" ;;
+  esac
+}
+
 services_dump() { a shell dumpsys activity services "$PKG" | tr -d '\r'; }
 
 # Whether the app's AudioService is a started foreground service.

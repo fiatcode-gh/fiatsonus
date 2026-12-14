@@ -120,12 +120,12 @@ default sliders; the others play whatever is selected.
   <outdir>`: select the soundscape (default `waterfall`) with default
   sliders, play, screen off, report, stop and check that the service is
   gone.
-- `tool/device/switch_run.sh <outdir>`: plays the waterfall with the screen
-  on, switches to Ocean and back, and checks each switch's `FSWITCH` line,
-  the notification title and the foreground service, then a clean stop with
-  zero underruns in one session.
-- `tool/device/cpu_proxy.sh <apk> <outdir>`: installs the APK and runs
-  10 minutes screen off with the waterfall and with Ocean in one session;
+- `tool/device/switch_run.sh <outdir> <scape>`: plays the waterfall with the
+  screen on, switches to `<scape>` and back, and checks each switch's
+  `FSWITCH` line, the notification title and the foreground service, then a
+  clean stop with zero underruns in one session.
+- `tool/device/cpu_proxy.sh <apk> <outdir> <scape>`: installs the APK and runs
+  10 minutes screen off with the waterfall and with `<scape>` in one session;
   prints both `render_ratio_pct`, their `ratio` and `PASS` when it is at
   most 1.5.
 - `tool/device/soak_begin.sh <outdir>` and `tool/device/soak_end.sh <outdir>`:
