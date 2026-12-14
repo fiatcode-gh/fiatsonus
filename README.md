@@ -50,6 +50,19 @@ stop, the stop loops and the play/stop stress test still pass, with zero
 underruns where counted. See
 [docs/decisions/app-shell.md](docs/decisions/app-shell.md).
 
+Unit 4 (ocean): the second soundscape, Ocean: overlapping waves in sets
+(build, break, wash) over a low swell, with foam bubbles, pebble drag and
+wind, shaped by Wave size, Wave rhythm, Distance, Beach and Wind. Choosing
+another soundscape while playing now crossfades (4 s out, 1 s in), and the
+timer, the service and the notification, whose title follows, carry on.
+The user picked each layer's sound by ear on the phone speaker and signed
+Ocean off there. Measured: the full mix at −20.11 LUFS (48 kHz), on the
+waterfall's level; on the vivo, Ocean's engine CPU 13.66 % against the
+waterfall's 16.16 % in one session (ratio 0.845, limit 1.5), so the battery
+target holds; a 10-minute screen-off run and two switches while playing
+with zero underruns. The waterfall's render digests are unchanged. See
+[docs/decisions/ocean.md](docs/decisions/ocean.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
@@ -85,7 +98,10 @@ phone (Play's install check); the scripts print `TOUCH THE PHONE NOW` and
 retry once a minute for up to 30 minutes. Performance numbers count only
 from release builds. The sleep-timer choice is stored, so the scripts that
 play (`play.sh`, `screen_off_run.sh`, `soak_begin.sh`, `transient_check.sh`,
-`stop_loop.sh`) first set it to Off on the main screen.
+`stop_loop.sh`) first set it to Off on the main screen. The soundscape and
+its sliders are stored too: `screen_off_run.sh`, `switch_run.sh`,
+`timer_run.sh` and `settings_check.sh` first select their soundscape with
+default sliders; the others play whatever is selected.
 
 - `tool/device/install.sh [--profile]`: builds the release (or profile) APK,
   installs it and grants the notification permission.
@@ -100,20 +116,32 @@ play (`play.sh`, `screen_off_run.sh`, `soak_begin.sh`, `transient_check.sh`,
   AudioFlinger, battery, services) for the report.
 - `dart tool/device/report.dart --t0 <dir> --t1 <dir>`: turns two snapshots
   into `RESULT` lines, a `CPU` line and a `PASS`/`FAIL` verdict.
-- `tool/device/screen_off_run.sh <minutes> <outdir>`: play, screen off,
-  report, stop and check that the service is gone.
+- `tool/device/screen_off_run.sh [--battery-run] [--scape <id>] <minutes>
+  <outdir>`: select the soundscape (default `waterfall`) with default
+  sliders, play, screen off, report, stop and check that the service is
+  gone.
+- `tool/device/switch_run.sh <outdir>`: plays the waterfall with the screen
+  on, switches to Ocean and back, and checks each switch's `FSWITCH` line,
+  the notification title and the foreground service, then a clean stop with
+  zero underruns in one session.
+- `tool/device/cpu_proxy.sh <apk> <outdir>`: installs the APK and runs
+  10 minutes screen off with the waterfall and with Ocean in one session;
+  prints both `render_ratio_pct`, their `ratio` and `PASS` when it is at
+  most 1.5.
 - `tool/device/soak_begin.sh <outdir>` and `tool/device/soak_end.sh <outdir>`:
   the two halves of the one-hour unplugged soak with the battery window.
-- `tool/device/screen_off_run.sh --battery-run <minutes> <outdir>`: the same
-  run with a screen-off window (t0 60 s after the screen turns off, t1 before
-  it wakes); the report adds the run's charge-counter drain and its
+- `tool/device/screen_off_run.sh --battery-run [--scape <id>] <minutes>
+  <outdir>`: the same run with a screen-off window (t0 60 s after the
+  screen turns off, t1 before it wakes); the report adds the run's
+  charge-counter drain and its
   screen-off and unplugged proof (`report.dart --battery-run`).
 - `tool/device/battery_begin.sh <outdir> [--check-only]`,
-  `tool/device/battery_run.sh <outdir> <minutes> <A|S|B> <apk>` and
-  `tool/device/battery_end.sh <outdir> <apk>`: one unplugged battery session
-  over wireless adb (`FIATSONUS_SERIAL` set to the wireless name): check the
-  conditions and wait for the unplug; install a build and measure one
-  screen-off run; wait for the replug and reinstall a build.
+  `tool/device/battery_run.sh <outdir> <minutes> <A|S|B> <apk> [<scape>]`
+  and `tool/device/battery_end.sh <outdir> <apk>`: one unplugged battery
+  session over wireless adb (`FIATSONUS_SERIAL` set to the wireless name):
+  check the conditions and wait for the unplug; install a build and measure
+  one screen-off run of the soundscape (default `waterfall`); wait for the
+  replug and reinstall a build.
 - `dart tool/device/battery_decide.dart <run-dir>...`: means, spreads and unit
   2c's decision rule over battery runs.
 - `tool/device/call_watch.sh <outdir>`: watches a long interruption pause and
@@ -121,7 +149,8 @@ play (`play.sh`, `screen_off_run.sh`, `soak_begin.sh`, `transient_check.sh`,
 - `tool/device/transient_check.sh <outdir>`: causes short focus losses with
   the screen off and checks pause, resume and the foreground service.
 - `tool/device/notification_stop.sh <outdir>`: stops from the notification and
-  checks the service and the notification are gone.
+  checks the service and the notification are gone. Start playback first
+  (`play.sh`).
 - `tool/device/stop_loop.sh <outdir> <n> <inapp|notif>`: repeats play and stop
   and counts leftover notifications, services and wake locks.
 - `tool/device/foreground_watch.sh <outdir> [command]`: samples the service's
@@ -165,7 +194,7 @@ All from `packages/fiatsonus_engine`:
 
 ```sh
 dart run tool/render.dart --scape waterfall --seed 42 --secs 120 --param height=0.8
-dart run tool/listening_set.dart
+dart run tool/listening_set.dart --scape ocean
 mkdir -p build && dart compile exe tool/bench.dart -o build/bench && build/bench --min-factor 150
 dart compile exe tool/digest.dart -o build/digest && build/digest > build/digests.txt && build/digest --check build/digests.txt
 dart compile exe tool/stage_bench.dart -o build/stage_bench && build/stage_bench
@@ -173,11 +202,12 @@ dart test -t soak
 ```
 
 - `render.dart` writes one soundscape to a 16-bit WAV file under `out/`.
-- `listening_set.dart` renders the listening set (defaults, each param at 0
-  and 1, sweeps, a 10-minute file) and a `README.txt` with the sign-off
-  questions to `out/listening/<scape>/`.
-- `bench` measures the realtime factor of the full engine path and fails
-  below the given median. The number counts only on the AOT build
+- `listening_set.dart` renders the listening set of `--scape` (default
+  `waterfall`: defaults, each param at 0 and 1, sweeps, a 10-minute file)
+  and a `README.txt` with the sign-off questions to `out/listening/<scape>/`.
+- `bench` measures the realtime factor of the full engine path for every
+  soundscape, one line each, and fails when a median is below the given
+  factor. The number counts only on the AOT build
   (`dart compile exe`); under `dart run` it reports but refuses
   `--min-factor`.
 - `digest` renders 28 scripted cases (sessions with param changes, gain
@@ -188,7 +218,10 @@ dart test -t soak
 - `stage_bench` times each stage of the engine path (full master, the whole
   soundscape, the bus, each layer solo, reverb, limiter) and prints the
   shares computed from the per-stage medians as `FBENCH` lines.
-- `dart test -t soak` runs the long-run checks (8 simulated hours per rate).
+- `dart test -t soak` runs the long-run checks (8 simulated hours per rate
+  and soundscape) through `tool/soak.dart`, whose `--meter-secs <1..600>`
+  (default 60) sets how much of each 600 s window is metered: the waterfall
+  meters 60 s, Ocean the whole window and judges hours.
 
 `out/` and `build/` are not committed.
 
