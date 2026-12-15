@@ -2,6 +2,7 @@ import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:test/test.dart';
 
 import '../support/ocean_variants.dart';
+import '../support/stream_variants.dart';
 import 'soundscape_checks.dart';
 
 // The app's switch fades, `kSwitchInFade` and `kSwitchOutFade` in
@@ -29,7 +30,7 @@ MasterRun _catalogRun(
 }
 
 void main() {
-  group('an added, stopped ocean changes nothing', () {
+  group('added, stopped soundscapes change nothing', () {
     for (final rate in checkRates) {
       test('$rate Hz: the waterfall is byte-identical for 20 s', () {
         expect(soundscapeIds.first, 'waterfall');
@@ -46,7 +47,7 @@ void main() {
         var maxVoices = 0;
         MasterRun script(Soundscape? Function(String id) build) {
           final scapes = <Soundscape>[];
-          final run = _catalogRun(rate, 80, scapes, build);
+          final run = _catalogRun(rate, 85, scapes, build);
           maxVoices = 0;
           void sampleVoices() {
             for (final scape in scapes) {
@@ -73,15 +74,20 @@ void main() {
 
           renderTo(20);
           switchTo('ocean');
-          renderTo(40);
+          renderTo(32);
+          switchTo('stream');
+          renderTo(44);
           switchTo('waterfall');
+          renderTo(56);
+          switchTo('stream');
           renderTo(60);
+          const cycle = ['waterfall', 'ocean', 'stream'];
           for (var i = 0; i < 10; i++) {
-            switchTo(playing == 'waterfall' ? 'ocean' : 'waterfall');
+            switchTo(cycle[(cycle.indexOf(playing) + 1) % cycle.length]);
             renderTo(60.5 + 0.5 * i);
           }
           run.master.stop(playing, fade: _stopFade);
-          renderTo(80);
+          renderTo(85);
           sampleVoices();
           return run;
         }
@@ -93,9 +99,13 @@ void main() {
 
         expectCleanRender(
           script(
-            (id) => id == 'ocean' ? oceanWithoutGrains() : createSoundscape(id),
+            (id) => switch (id) {
+              'ocean' => oceanWithoutGrains(),
+              'stream' => streamWithoutGrains(),
+              _ => createSoundscape(id),
+            },
           ),
-          'switch script (ocean without grains)',
+          'switch script (ocean and stream without grains)',
         );
       });
     }
