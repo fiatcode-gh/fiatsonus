@@ -407,10 +407,7 @@ final class StreamSoundscape implements Soundscape {
   ) {
     final d = Bubble.damping(f0);
     final length = Bubble.seconds(f0, 1.0, StreamRecipe.bubbleMaxSeconds);
-    final attack = math.min(
-      StreamRecipe.bubbleAttackSeconds,
-      length * StreamRecipe.grainAttackMaxShare,
-    );
+    final attack = StreamRecipe.bubbleAttack(f0, length);
     _pool.spawnTone(
       f0,
       xi * d * f0,

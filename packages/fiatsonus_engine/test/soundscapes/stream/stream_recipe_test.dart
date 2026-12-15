@@ -116,6 +116,29 @@ void main() {
     expect(StreamRecipe.bubbleLevel(0, 2800), closeTo(0.5, 1e-12));
   });
 
+  test('bubble attack: whole half periods nearest 1 ms, at most a third '
+      'of the length', () {
+    expect(StreamRecipe.bubbleAttack(220, 0.15), closeTo(1 / 440, 1e-12));
+    expect(StreamRecipe.bubbleAttack(330, 0.15), closeTo(1 / 660, 1e-12));
+    expect(StreamRecipe.bubbleAttack(700, 0.15), closeTo(1 / 1400, 1e-12));
+    expect(StreamRecipe.bubbleAttack(1000, 0.15), closeTo(0.001, 1e-12));
+    expect(StreamRecipe.bubbleAttack(1600, 0.15), closeTo(3 / 3200, 1e-12));
+    expect(StreamRecipe.bubbleAttack(2400, 0.15), closeTo(5 / 4800, 1e-12));
+    expect(StreamRecipe.bubbleAttack(1000, 0.0015), closeTo(0.0005, 1e-12));
+    for (var f0 = 150.0; f0 <= 3000; f0 += 37) {
+      final halves = StreamRecipe.bubbleAttack(f0, 0.15) * 2 * f0;
+      expect(halves, closeTo(halves.roundToDouble(), 1e-9), reason: '$f0');
+      expect(halves.round(), greaterThanOrEqualTo(1), reason: '$f0');
+      if (f0 >= 250) {
+        expect(
+          (StreamRecipe.bubbleAttack(f0, 0.15) - 0.001).abs(),
+          lessThanOrEqualTo(1 / (4 * f0) + 1e-12),
+          reason: '$f0',
+        );
+      }
+    }
+  });
+
   test('every mapping clamps its argument and stays finite', () {
     _functions.forEach((name, f) {
       expect(f(-1), f(0), reason: '$name(-1)');

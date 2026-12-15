@@ -60,6 +60,9 @@ abstract final class StreamRecipe {
   /// Largest rise factor ξ: the pitch rises at `ξ × damping × f0` Hz/s.
   static const double bubbleRiseMax = 0.12;
   static const double bubbleMaxSeconds = 0.15;
+
+  /// Target attack of a sine bubble; [bubbleAttack] rounds it to whole half
+  /// periods.
   static const double bubbleAttackSeconds = 0.001;
 
   /// Bubble levels spread over this many dB below the top.
@@ -233,6 +236,15 @@ abstract final class StreamRecipe {
   static double bubbleLevel(double levelR, double f0) =>
       dbToGain(-bubbleLevelSpreadDb * math.sqrt(_unit(levelR))) *
       math.min(bubbleLevelBoostMax, math.sqrt(bubbleLevelRefHz / f0));
+
+  /// Attack of a sine bubble at [f0] Hz ringing [length] seconds: the whole
+  /// number of half periods nearest [bubbleAttackSeconds], at least one, so
+  /// a bubble starting at phase 0 keeps its mean near zero; at most
+  /// [grainAttackMaxShare] of [length].
+  static double bubbleAttack(double f0, double length) {
+    final halfPeriods = math.max(1, (2 * f0 * bubbleAttackSeconds).round());
+    return math.min(halfPeriods / (2 * f0), length * grainAttackMaxShare);
+  }
 
   /// Grain gain of a spot [metres] away: full to 3 m, then `3 / metres`,
   /// with [metres] clamped to 2..6.
