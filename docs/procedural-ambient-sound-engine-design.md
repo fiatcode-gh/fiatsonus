@@ -89,7 +89,12 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 
 - **Noise burst:** a noise reader → one or two biquads → envelope (attack 0.8–2 ms, exponential decay). This is the building block for drops, splashes, crackles, and ticks.
 - **Bubble:** a noise burst through a narrow band-pass (Q 12–35), with the band-pass frequency rising ×1.03–1.25 over the grain. Never use a pure sine wave for a bubble above about 1.5 kHz: it sounds like a bird chirp.
-- **Sine bubble (ocean foam):** a decaying sine whose pitch rises linearly, `f0·(1 + ξ·d·t)`, with the damping `d` of a real bubble of that pitch; no filter. Chosen by listening on a phone speaker (unit 4).
+- **Sine bubble (ocean foam):** a decaying sine whose pitch rises linearly, `f0·(1 + ξ·d·t)`, with the damping `d` of a real bubble of that pitch, `Bubble.damping(f0)` = `0.0433·f0 + 0.001386·f0^1.5` per second (f0 clamped to 20–20,000 Hz); Ocean's foam uses `0.7 × d`. No filter. Chosen by listening on a phone speaker (unit 4).
+
+**Shared layer helpers** live in `lib/src/soundscapes/common/`. They are built only from the primitives above and are not exported from the barrel.
+
+- **`Bubble`:** `damping(hz)` as above; `seconds(hz, scale, maxSeconds)` is the time for a decay at `scale × damping(hz)` to reach −80 dB (the envelope floor 0.0001), capped at `maxSeconds`.
+- **`FlutterBand`:** one additive stereo noise band (noise table → band-pass → gain). Gain = level × (1 + slow depth × slow walk) × (1 + fast depth × fast walk); level clamped to 0..4 (NaN counts as 0), depths to 0..1 (rule S3). Each walk is a `Modulator` with its own Hz range, drawn from the band's own `Rng` in the order table position, slow walk, fast walk. Both walks advance once per render call, so a band is rendered exactly once per engine block, also while silent. While the gain is 0 at both ends of a block nothing is read, filtered or added. `reset` clears only the filter; `setBand` comes after `prepare`, which leaves the filter a passthrough.
 
 ## Soundscape and parameter interface
 
@@ -414,6 +419,27 @@ The engine core is pure Dart, so most testing runs offline on a desktop: render 
 
 A small command-line tool renders any soundscape with a seed, a duration, and param values to a WAV file. From `packages/fiatsonus_engine`: `dart run tool/render.dart --scape waterfall --seed 42 --secs 120 --param height=0.8` (options: `--rate`, `--sweep <param>`, `--out`). The same seed always gives the same file.
 
+**Texture metrics**
+
+A second tool renders a soundscape in memory and prints one line of texture numbers. From `packages/fiatsonus_engine`: `dart run tool/metrics.dart --scape stream` (options: `--seed` default 1, `--rate` default 48000, `--secs` default 74, `--from` default 10, `--param id=value`). It measures the window `[from, secs − 4)`, by default 10–70 s, which ends before the fade-out. Output, one line on stdout:
+
+`FMETRIC v=1 scape=<id> seed=<n> rate=<n> lufs=<x.xx> phone_lufs=<x.xx> below500=<x.xxx> above2k=<x.xxx> gap=<x.xxx> crack_s=<x.xx> pop_s=<x.xx> crest99=<x.x>`
+
+Every value except the two loudnesses is measured on the mono mix `(L + R)/2`. The 500 Hz and 2 kHz high-passes are two cascaded biquad high-passes at Q 0.7071. A frame level is `10·log10(mean power + 1e-12)` over 2, 5 or 10 ms frames.
+
+| Value | Definition |
+| --- | --- |
+| `lufs` | Ungated BS.1770 loudness of the stereo window. |
+| `phone_lufs` | The same loudness after one second-order 300 Hz high-pass (Q 0.7071) on each channel, in double precision: the phone-speaker weighting of parent rule P8. |
+| `below500` | Share of the energy below 500 Hz: 1 − (energy after a 500 Hz high-pass) / energy. |
+| `above2k` | Share of the energy kept by a 2 kHz high-pass. |
+| `gap` | Share of 10 ms frames more than 10 dB under the power mean of their 1 s block (100 frames). |
+| `crack_s` | 2 ms frames per second whose 2 kHz high-passed level exceeds the median full-band level of the previous 100 frames; 50 ms (25 frames) refractory after each crack. |
+| `pop_s` | 5 ms frames per second more than 10 dB above the median of the previous 100 frames; 50 ms (10 frames) refractory after each pop. |
+| `crest99` | 99th percentile of the 5 ms frame levels minus their median, in dB. |
+
+These are the definitions of the code behind the numbers of the stream diagnosis report (`docs/reports/stream-sound-diagnosis.md`, which arrives with Stream); where the report's prose summary differs, the code's definition is meant. The crack count also fires on broadband noise (16.82 per second on 20 s of uniform white noise at 48 kHz), so compare it only between renders of the same soundscape.
+
 **Automatic checks (run on every soundscape and preset)**
 
 | Check | Pass condition |
@@ -551,3 +577,11 @@ FLEAD sink=soloud ref_us=<n> jitter_us=<n> underruns=<n> starved_us=<n>      (on
   - Grain sweep ratios with pebbles on: size 1.00 / 0.52, rhythm 1.00 / 1.00, distance 0.65 / 1.01, beach 0.87 / 0.80 at 44.1 / 48 kHz, negative 8.19 / 5.32; bubbles only (Beach 0): size 1.04 / 1.04, rhythm 0.93 / 0.94, distance 0.64 / 0.64, negative 14.03 / 14.96 (task 15).
   - Soak: the hourly loudness stayed within 0.2 LU of the first hour, at most 36 voices, no steady-phase GC (task 15). Bench medians: Ocean 360.0×, waterfall 280.4× (task 15).
 - Measured on the phone (vivo, Android 16, release `0ab065a`, campaign of 2026-12-01): Ocean `render_ratio_pct` 13.66 and the waterfall's 16.16 in one session, ratio 0.845 against the 1.5 limit, so the battery target counts as met without a stage-1 session (`.flow/evidence/0ab065a/cpu-proxy/proxy.txt`); Ocean's 10-minute screen-off run had zero underruns and a clean stop. The switch run: `switches=2 underruns=0 overlaps=0 faults=0 sessions=1 starved_us=0`, titles "Ocean" then "Waterfall" (`.flow/evidence/0ab065a/switch-playing/console.txt`). See `docs/decisions/ocean.md`.
+
+## Unit decisions: sound-common (sound quality pass, unit 1)
+
+- Two shared layer helpers, `Bubble` and `FlutterBand`, live in `lib/src/soundscapes/common/` and are not exported from the barrel (see "Shared layer helpers" under the primitives contract). Nothing audible changed.
+- Ocean's bubble formula moved into `Bubble`: `OceanRecipe.bubbleDamping` is `0.7 × Bubble.damping(hz)` and `bubbleSeconds` is `Bubble.seconds(hz, 0.7, 0.18)`, the same operations in the same order. Ocean's output is byte-identical: its 12 render hashes match the `0d4e546` baseline (`OCEAN MATCH lines=12`), and `DIGEST MATCH cases=28`.
+- `FlutterBand` advances both walks on every render call, also while silent, so it is rendered exactly once per engine block; a band at level 0 adds nothing.
+- `tool/metrics.dart` prints texture metrics and a phone-weighted loudness (BS.1770 after a 300 Hz high-pass, parent P8) as one `FMETRIC` line; definitions under "Texture metrics".
+- Before numbers for the coming passes, at defaults (seed 1, 48 kHz, 10–70 s): waterfall `lufs=-19.88 phone_lufs=-21.75 below500=0.682 above2k=0.127 gap=0.000 crack_s=0.00 pop_s=0.00 crest99=5.0`; Ocean `lufs=-19.59 phone_lufs=-20.72 below500=0.596 above2k=0.128 gap=0.003 crack_s=0.00 pop_s=0.15 crest99=16.6`. See `docs/decisions/sound-common.md`.

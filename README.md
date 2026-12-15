@@ -63,6 +63,13 @@ target holds; a 10-minute screen-off run and two switches while playing
 with zero underruns. The waterfall's render digests are unchanged. See
 [docs/decisions/ocean.md](docs/decisions/ocean.md).
 
+Sound quality pass, unit 1 (sound-common): shared `Bubble` and `FlutterBand`
+helpers for the coming Stream, Waterfall and Ocean passes, and texture
+metrics with a phone-weighted loudness in `tool/metrics.dart`. Ocean's and
+the waterfall's output did not change (Ocean's 12 render hashes and the 28
+digests equal before and after). See
+[docs/decisions/sound-common.md](docs/decisions/sound-common.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
@@ -195,6 +202,7 @@ All from `packages/fiatsonus_engine`:
 ```sh
 dart run tool/render.dart --scape waterfall --seed 42 --secs 120 --param height=0.8
 dart run tool/listening_set.dart --scape ocean
+dart run tool/metrics.dart --scape ocean
 mkdir -p build && dart compile exe tool/bench.dart -o build/bench && build/bench --min-factor 150
 dart compile exe tool/digest.dart -o build/digest && build/digest > build/digests.txt && build/digest --check build/digests.txt
 dart compile exe tool/stage_bench.dart -o build/stage_bench && build/stage_bench
@@ -205,6 +213,11 @@ dart test -t soak
 - `listening_set.dart` renders the listening set of `--scape` (default
   `waterfall`: defaults, each param at 0 and 1, sweeps, a 10-minute file)
   and a `README.txt` with the sign-off questions to `out/listening/<scape>/`.
+- `metrics.dart` renders one soundscape in memory (default 74 s) and prints
+  one `FMETRIC` line measured from `--from` (default 10 s) to 4 s before the
+  end: loudness, phone-weighted loudness, energy below 500 Hz and above
+  2 kHz, gap share, cracks and pops per second, crest99 (definitions in the
+  design doc, "Texture metrics").
 - `bench` measures the realtime factor of the full engine path for every
   soundscape, one line each, and fails when a median is below the given
   factor. The number counts only on the AOT build
