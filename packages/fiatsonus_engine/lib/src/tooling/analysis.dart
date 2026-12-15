@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// One K-weighting biquad stage (transposed direct form II, double state).
+/// One biquad stage (transposed direct form II, double state).
 final class _Stage {
   final double b0, b1, b2, a1, a2;
   double z1 = 0.0, z2 = 0.0;
@@ -38,6 +38,21 @@ final class _Stage {
       1.0,
       2.0 * (k * k - 1.0) / a0,
       (1.0 - k / q + k * k) / a0,
+    );
+  }
+
+  /// RBJ-cookbook second-order high-pass at [hz] with quality [q].
+  factory _Stage.highPass2(int rate, double hz, double q) {
+    final w0 = 2.0 * math.pi * hz / rate;
+    final cs = math.cos(w0);
+    final al = math.sin(w0) / (2.0 * q);
+    final a0 = 1.0 + al;
+    return _Stage(
+      (1.0 + cs) / 2.0 / a0,
+      -(1.0 + cs) / a0,
+      (1.0 + cs) / 2.0 / a0,
+      -2.0 * cs / a0,
+      (1.0 - al) / a0,
     );
   }
 
@@ -83,15 +98,71 @@ final class LoudnessMeter {
 
   /// Loudness in LUFS of everything added since construction or [reset];
   /// negative infinity for silence or no input.
-  double get lufs {
-    if (_frames == 0 || _sum == 0.0) return double.negativeInfinity;
-    return -0.691 + 10.0 * math.log(_sum / _frames) / math.ln10;
-  }
+  double get lufs => _lufsOf(_sum, _frames);
 
   /// Forgets all input and the filter state.
   void reset() {
     _sum = 0.0;
     _frames = 0;
+    _shelfL.reset();
+    _shelfR.reset();
+    _highPassL.reset();
+    _highPassR.reset();
+  }
+}
+
+/// LUFS of a K-weighted energy [sum] over [frames]; negative infinity for
+/// silence or no input.
+double _lufsOf(double sum, int frames) {
+  if (frames == 0 || sum == 0.0) return double.negativeInfinity;
+  return -0.691 + 10.0 * math.log(sum / frames) / math.ln10;
+}
+
+/// [LoudnessMeter] behind a [highPassHz] high-pass on each channel: roughly
+/// what a phone speaker, which plays little below 300 Hz, lets through.
+final class PhoneLoudnessMeter {
+  /// Corner of the phone-speaker high-pass.
+  static const double highPassHz = 300;
+
+  final _Stage _phoneL, _phoneR, _shelfL, _shelfR, _highPassL, _highPassR;
+  double _sum = 0.0;
+  int _frames = 0;
+
+  PhoneLoudnessMeter(int sampleRate)
+    : _phoneL = _Stage.highPass2(sampleRate, highPassHz, 0.7071),
+      _phoneR = _Stage.highPass2(sampleRate, highPassHz, 0.7071),
+      _shelfL = _Stage.shelf(sampleRate),
+      _shelfR = _Stage.shelf(sampleRate),
+      _highPassL = _Stage.highPass(sampleRate),
+      _highPassR = _Stage.highPass(sampleRate);
+
+  /// Adds [frames] interleaved stereo frames. Allocates nothing.
+  void add(Int16List interleaved, int frames) {
+    const scale = 1.0 / 32768.0;
+    var sum = 0.0;
+    for (var i = 0; i < frames; i++) {
+      final l = _highPassL.process(
+        _shelfL.process(_phoneL.process(interleaved[2 * i] * scale)),
+      );
+      final r = _highPassR.process(
+        _shelfR.process(_phoneR.process(interleaved[2 * i + 1] * scale)),
+      );
+      sum += l * l + r * r;
+    }
+    _sum += sum;
+    _frames += frames;
+  }
+
+  /// Loudness in LUFS of everything added since construction or [reset];
+  /// negative infinity for silence or no input.
+  double get lufs => _lufsOf(_sum, _frames);
+
+  /// Forgets all input and the filter state.
+  void reset() {
+    _sum = 0.0;
+    _frames = 0;
+    _phoneL.reset();
+    _phoneR.reset();
     _shelfL.reset();
     _shelfR.reset();
     _highPassL.reset();

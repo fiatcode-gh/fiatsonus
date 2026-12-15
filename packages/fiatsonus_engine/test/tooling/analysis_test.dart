@@ -5,11 +5,12 @@ import 'package:fiatsonus_engine/offline.dart';
 import 'package:fiatsonus_engine/src/primitives/rng.dart';
 import 'package:test/test.dart';
 
-/// A 1 kHz stereo sine (same on both channels) with [peak] full scale.
-Int16List _sine(int rate, double seconds, double peak) {
+/// A stereo sine at [hz] (1 kHz by default; same on both channels) with
+/// [peak] full scale.
+Int16List _sine(int rate, double seconds, double peak, {double hz = 1000}) {
   final frames = (rate * seconds).round();
   final out = Int16List(frames * 2);
-  final w = 2 * math.pi * 1000 / rate;
+  final w = 2 * math.pi * hz / rate;
   for (var i = 0; i < frames; i++) {
     final s = (peak * 32767 * math.sin(w * i)).round();
     out[2 * i] = s;
@@ -20,6 +21,9 @@ Int16List _sine(int rate, double seconds, double peak) {
 
 double _lufs(int rate, Int16List data) =>
     (LoudnessMeter(rate)..add(data, data.length ~/ 2)).lufs;
+
+double _phoneLufs(int rate, Int16List data) =>
+    (PhoneLoudnessMeter(rate)..add(data, data.length ~/ 2)).lufs;
 
 /// Stereo uniform noise in ±[amplitude], [frames] long.
 Int16List _noise(int frames, int amplitude, {int seed = 7}) {
@@ -70,6 +74,31 @@ void main() {
         ..add(Int16List.sublistView(data, 0, 30000), 15000)
         ..add(Int16List.sublistView(data, 30000), 33000);
       expect(split.lufs, closeTo(whole, 1e-9));
+    });
+  });
+
+  group('PhoneLoudnessMeter', () {
+    test('1 kHz reads within 0.5 LU of LoudnessMeter', () {
+      final data = _sine(48000, 10, 0.5);
+      expect(_phoneLufs(48000, data) - _lufs(48000, data), closeTo(0.0, 0.5));
+    });
+
+    test('100 Hz reads more than 15 LU below LoudnessMeter', () {
+      final data = _sine(48000, 10, 0.5, hz: 100);
+      expect(_phoneLufs(48000, data) - _lufs(48000, data), lessThan(-15.0));
+    });
+
+    test('silence and no frames read -infinity', () {
+      expect(PhoneLoudnessMeter(48000).lufs, double.negativeInfinity);
+      expect(_phoneLufs(48000, Int16List(48000 * 2)), double.negativeInfinity);
+    });
+
+    test('reset forgets earlier input', () {
+      final m = PhoneLoudnessMeter(48000);
+      final data = _sine(48000, 2, 0.5);
+      m.add(data, data.length ~/ 2);
+      m.reset();
+      expect(m.lufs, double.negativeInfinity);
     });
   });
 
