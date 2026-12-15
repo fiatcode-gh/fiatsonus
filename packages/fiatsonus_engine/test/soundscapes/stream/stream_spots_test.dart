@@ -131,6 +131,22 @@ void main() {
     }
   });
 
+  test('share is activity over the total and sums to 1', () {
+    for (var seed = 1; seed <= 50; seed++) {
+      final s = _drawn(seed);
+      var total = 0.0;
+      for (var i = 0; i < s.count; i++) {
+        total += s.activity(i);
+      }
+      var sum = 0.0;
+      for (var i = 0; i < s.count; i++) {
+        expect(s.share(i), closeTo(s.activity(i) / total, _eps));
+        sum += s.share(i);
+      }
+      expect(sum, closeTo(1, _eps), reason: 'seed $seed');
+    }
+  });
+
   test('a second draw fully replaces the first', () {
     final s = _drawn(10);
     for (var seed = 11; seed <= 40; seed++) {

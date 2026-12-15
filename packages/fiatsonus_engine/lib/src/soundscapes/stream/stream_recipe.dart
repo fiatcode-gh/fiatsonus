@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
 
-/// Every number of the stream recipe (PLAN D3, D5, D7, D8) and its param
+/// Every number of the stream recipe (PLAN K3; the bed and splashes still
+/// PLAN D5, D7 of the superseded plan until tasks 12 and 13) and its param
 /// mappings. The design doc's stream tables state the same values; change
 /// both together.
 abstract final class StreamRecipe {
@@ -21,45 +22,58 @@ abstract final class StreamRecipe {
   static const int distanceIndex = 3;
 
   // Tunable constants: set by measurement, then only by the listening loop.
-  static const double bubbleGain = 0.4;
+  static const double bubbleGain = 0.260;
   static const double bedGain = 0.226;
   static const double splashGain = 3.77;
   static const double wetGain = 0.5;
   static const double outputTrim = 1.61;
 
-  // Gurgle: bubble grains.
+  // Gurgle: sine bubbles emitted per spot.
 
   /// Gurgle bubbles per second: `gurgleMinRate + gurgleRateSpan × f^1.5`.
-  static const double gurgleMinRate = 20;
-  static const double gurgleRateSpan = 180;
+  static const double gurgleMinRate = 15;
+  static const double gurgleRateSpan = 105;
 
   /// Spot centre: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^pitch`.
-  static const double bubbleMinHz = 250;
-  static const double bubbleMaxHz = 700;
+  static const double bubbleMinHz = 500;
+  static const double bubbleMaxHz = 2200;
 
-  /// End/start frequency ratio of a bubble, uniform in this range.
-  static const double bubbleSweepMin = 1.1;
-  static const double bubbleSweepMax = 1.3;
+  /// Highest frequency a sine bubble may reach (where it has decayed 20 dB).
+  static const double pitchCapHz = 3000;
 
-  /// Per-bubble pitch jitter `(1 − s) × ((1 + s) / (1 − s))^r`.
-  static const double bubbleSpread = 0.15;
+  /// A pitch run moves within `1 / pitchRunRatio..pitchRunRatio` of the
+  /// spot's centre.
+  static const double pitchRunRatio = 1.15;
+
+  /// Share of bubbles whose pitch offset is drawn free of the run.
+  static const double gurgleFreeShare = 0.35;
+
+  /// Share of a mean gap that every gap between a spot's bubbles keeps.
+  static const double gurgleRegularity = 0.4;
+
+  /// Spot rate walk depth at rockiness 0.4: `spotWalkDepth × (0.6 + k)`.
+  static const double spotWalkDepth = 0.3;
+  static const double spotWalkMinHz = 0.2;
+  static const double spotWalkMaxHz = 1.0;
+
+  /// Share of bubbles without a rise.
+  static const double bubbleRiseGate = 0.4;
+
+  /// Largest rise factor ξ: the pitch rises at `ξ × damping × f0` Hz/s.
+  static const double bubbleRiseMax = 0.12;
+  static const double bubbleMaxSeconds = 0.15;
   static const double bubbleAttackSeconds = 0.001;
-  static const double bubbleMinLevel = 0.5;
-  static const double bubbleMaxLevel = 1.0;
+
+  /// Bubble levels spread over this many dB below the top.
+  static const double bubbleLevelSpreadDb = 10;
+
+  /// Bubbles below [bubbleLevelRefHz] are boosted by
+  /// `sqrt(bubbleLevelRefHz / f0)`, at most this much.
+  static const double bubbleLevelBoostMax = 1.5;
+  static const double bubbleLevelRefHz = 700;
 
   /// Grain attacks are capped at this share of the grain length.
   static const double grainAttackMaxShare = 1 / 3;
-
-  /// Highest frequency a sine bubble may reach.
-  static const double pitchCapHz = 1500;
-
-  // Clusters.
-  static const double clusterGapMinSeconds = 0.5;
-  static const double clusterGapMaxSeconds = 3;
-  static const int clusterMinBubbles = 3;
-  static const int clusterMaxBubbles = 12;
-  static const double clusterWindowMinSeconds = 0.05;
-  static const double clusterWindowMaxSeconds = 0.2;
 
   // Splashes.
 
@@ -91,22 +105,16 @@ abstract final class StreamRecipe {
   static const double lowPassQ = 0.7071;
 
   static const double _gurgleRateExponent = 1.5;
+  static const double _walkDepthBase = 0.6;
   static const double _bedLevelBase = 0.5;
-  static const double _clusterGapScaleBase = 2;
-  static const double _clusterGapScaleRatio = 0.25;
-  static const double _sizeShiftBase = 1.4;
-  static const double _sizeShiftEnd = 0.6;
-  static const double _bubbleMinSecondsBase = 0.010;
-  static const double _bubbleMinSecondsSpan = 0.020;
-  static const double _bubbleMaxSecondsBase = 0.030;
-  static const double _bubbleMaxSecondsSpan = 0.030;
+  static const double _sizeShiftBase = 1.5;
+  static const double _sizeShiftEnd = 0.55;
   static const double _bedCentreBaseHz = 2500;
   static const double _bedCentreEndHz = 600;
   static const double _bedQBase = 0.8;
   static const double _bedQSpan = 0.3;
   static const double _splashRateBase = 0.5;
   static const double _splashRateSpan = 2.5;
-  static const int _clusterCountSpan = 9;
   static const double _distanceLowPassHz = 12000;
   static const double _distanceLowPassEndHz = 2500;
   static const double _reverbSendBase = 0.1;
@@ -126,21 +134,19 @@ abstract final class StreamRecipe {
   static double bedLevel(double f) =>
       bedGain * (_bedLevelBase + (1 - _bedLevelBase) * _unit(f));
 
-  /// Factor on the cluster gaps for flow [f].
-  static double clusterGapScale(double f) =>
-      _clusterGapScaleBase * powD(_clusterGapScaleRatio, _unit(f));
-
   /// Factor on bubble pitch for size [s].
   static double sizeShift(double s) =>
       _sizeShiftBase * powD(_sizeShiftEnd / _sizeShiftBase, _unit(s));
 
-  /// Shortest bubble for size [s].
-  static double bubbleMinSeconds(double s) =>
-      _bubbleMinSecondsBase + _bubbleMinSecondsSpan * _unit(s);
+  /// Highest spot centre: a centre here, at the top of its run and with the
+  /// largest rise, reaches [pitchCapHz] once it has decayed 20 dB.
+  static double get spotCentreCapHz =>
+      pitchCapHz / (pitchRunRatio * (1 + math.ln10 * bubbleRiseMax));
 
-  /// Longest bubble for size [s].
-  static double bubbleMaxSeconds(double s) =>
-      _bubbleMaxSecondsBase + _bubbleMaxSecondsSpan * _unit(s);
+  /// Bubble centre of a spot at [pitch] for size [s], capped at
+  /// [spotCentreCapHz].
+  static double gurgleCentreHz(double pitch, double s) =>
+      math.min(spotCentreHz(pitch) * sizeShift(s), spotCentreCapHz);
 
   /// Bed band-pass centre before the walk, for size [s].
   static double bedCentreHz(double s) =>
@@ -153,9 +159,9 @@ abstract final class StreamRecipe {
   static double splashRate(double k) =>
       _splashRateBase + _splashRateSpan * _unit(k);
 
-  /// Most bubbles in one cluster for rockiness [k].
-  static int clusterMaxCount(double k) =>
-      clusterMinBubbles + (_clusterCountSpan * _unit(k)).round();
+  /// Depth of each spot's rate walk for rockiness [k].
+  static double walkDepth(double k) =>
+      spotWalkDepth * (_walkDepthBase + _unit(k));
 
   /// Whole-mix low-pass for distance [d].
   static double distanceLowPassHz(double d) =>
@@ -173,6 +179,12 @@ abstract final class StreamRecipe {
   /// Bubble centre of a spot at [pitch] in 0..1.
   static double spotCentreHz(double pitch) =>
       bubbleMinHz * powD(bubbleMaxHz / bubbleMinHz, _unit(pitch));
+
+  /// Level of a bubble at [f0] Hz for a uniform [levelR] in 0..1: up to
+  /// [bubbleLevelSpreadDb] below the top, boosted below [bubbleLevelRefHz].
+  static double bubbleLevel(double levelR, double f0) =>
+      dbToGain(-bubbleLevelSpreadDb * math.sqrt(_unit(levelR))) *
+      math.min(bubbleLevelBoostMax, math.sqrt(bubbleLevelRefHz / f0));
 
   /// Grain gain of a spot [metres] away: full to 3 m, then `3 / metres`,
   /// with [metres] clamped to 2..6.

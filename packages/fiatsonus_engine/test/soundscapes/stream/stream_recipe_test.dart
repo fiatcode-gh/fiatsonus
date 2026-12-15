@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
+import 'package:fiatsonus_engine/src/primitives/dsp_math.dart';
 import 'package:fiatsonus_engine/src/soundscapes/stream/stream_recipe.dart';
 import 'package:test/test.dart';
 
@@ -11,10 +12,8 @@ typedef _Fn = double Function(double);
 const _functions = <String, _Fn>{
   'gurgleRate': StreamRecipe.gurgleRate,
   'bedLevel': StreamRecipe.bedLevel,
-  'clusterGapScale': StreamRecipe.clusterGapScale,
   'sizeShift': StreamRecipe.sizeShift,
-  'bubbleMinSeconds': StreamRecipe.bubbleMinSeconds,
-  'bubbleMaxSeconds': StreamRecipe.bubbleMaxSeconds,
+  'walkDepth': StreamRecipe.walkDepth,
   'bedCentreHz': StreamRecipe.bedCentreHz,
   'bedQ': StreamRecipe.bedQ,
   'splashRate': StreamRecipe.splashRate,
@@ -40,29 +39,20 @@ void main() {
   });
 
   test('flow mappings', () {
-    expect(StreamRecipe.gurgleRate(0), closeTo(20, 1e-12));
-    expect(StreamRecipe.gurgleRate(1), closeTo(200, 1e-12));
-    expect(
-      StreamRecipe.gurgleRate(0.5),
-      closeTo(20 + 180 * math.pow(0.5, 1.5), 1e-12),
-    );
+    expect(StreamRecipe.gurgleRate(0), closeTo(15, 1e-3));
+    expect(StreamRecipe.gurgleRate(0.5), closeTo(52.123, 1e-3));
+    expect(StreamRecipe.gurgleRate(1), closeTo(120, 1e-3));
     expect(
       StreamRecipe.bedLevel(0),
       closeTo(0.5 * StreamRecipe.bedGain, 1e-12),
     );
     expect(StreamRecipe.bedLevel(1), closeTo(StreamRecipe.bedGain, 1e-12));
-    expect(StreamRecipe.clusterGapScale(0), closeTo(2, 1e-12));
-    expect(StreamRecipe.clusterGapScale(0.5), closeTo(1, 1e-12));
-    expect(StreamRecipe.clusterGapScale(1), closeTo(0.5, 1e-12));
   });
 
   test('size mappings', () {
-    expect(StreamRecipe.sizeShift(0), closeTo(1.4, 1e-12));
-    expect(StreamRecipe.sizeShift(1), closeTo(0.6, 1e-12));
-    expect(StreamRecipe.bubbleMinSeconds(0), closeTo(0.010, 1e-12));
-    expect(StreamRecipe.bubbleMaxSeconds(0), closeTo(0.030, 1e-12));
-    expect(StreamRecipe.bubbleMinSeconds(1), closeTo(0.030, 1e-12));
-    expect(StreamRecipe.bubbleMaxSeconds(1), closeTo(0.060, 1e-12));
+    expect(StreamRecipe.sizeShift(0), closeTo(1.5, 1e-4));
+    expect(StreamRecipe.sizeShift(0.4), closeTo(1.00413, 1e-4));
+    expect(StreamRecipe.sizeShift(1), closeTo(0.55, 1e-4));
     expect(StreamRecipe.bedCentreHz(0), closeTo(2500, 1e-9));
     expect(StreamRecipe.bedCentreHz(1), closeTo(600, 1e-9));
     expect(StreamRecipe.bedQ(0), closeTo(0.8, 1e-12));
@@ -72,9 +62,9 @@ void main() {
   test('rockiness mappings', () {
     expect(StreamRecipe.splashRate(0), closeTo(0.5, 1e-12));
     expect(StreamRecipe.splashRate(1), closeTo(3, 1e-12));
-    expect(StreamRecipe.clusterMaxCount(0), 3);
-    expect(StreamRecipe.clusterMaxCount(0.4), 7);
-    expect(StreamRecipe.clusterMaxCount(1), 12);
+    expect(StreamRecipe.walkDepth(0), closeTo(0.18, 1e-12));
+    expect(StreamRecipe.walkDepth(0.4), closeTo(0.30, 1e-12));
+    expect(StreamRecipe.walkDepth(1), closeTo(0.48, 1e-12));
   });
 
   test('distance mappings', () {
@@ -90,14 +80,21 @@ void main() {
   });
 
   test('spot mappings', () {
-    expect(StreamRecipe.spotCentreHz(0), closeTo(250, 1e-9));
-    expect(StreamRecipe.spotCentreHz(1), closeTo(700, 1e-9));
+    expect(StreamRecipe.spotCentreHz(0), closeTo(500, 1e-9));
+    expect(StreamRecipe.spotCentreHz(1), closeTo(2200, 1e-9));
     expect(StreamRecipe.spotGain(2), closeTo(1, 1e-12));
     expect(StreamRecipe.spotGain(3), closeTo(1, 1e-12));
     expect(StreamRecipe.spotGain(6), closeTo(0.5, 1e-12));
     expect(StreamRecipe.spotGain(1), StreamRecipe.spotGain(2));
     expect(StreamRecipe.spotGain(9), StreamRecipe.spotGain(6));
     expect(StreamRecipe.spotGain(double.nan).isFinite, isTrue);
+  });
+
+  test('bubble level: a 10 dB spread, boosted below 700 Hz up to 1.5', () {
+    expect(StreamRecipe.bubbleLevel(0, 700), closeTo(1, 1e-12));
+    expect(StreamRecipe.bubbleLevel(1, 700), closeTo(dbToGain(-10), 1e-12));
+    expect(StreamRecipe.bubbleLevel(0, 175), closeTo(1.5, 1e-12));
+    expect(StreamRecipe.bubbleLevel(0, 2800), closeTo(0.5, 1e-12));
   });
 
   test('every mapping clamps its argument and stays finite', () {
@@ -111,46 +108,48 @@ void main() {
         expect(f(x).isFinite, isTrue, reason: '$name($x)');
       }
     });
-    final c = StreamRecipe.clusterMaxCount;
-    expect(c(-1), c(0));
-    expect(c(7), c(1));
-    expect(c(double.nan), c(0));
-    expect(c(double.infinity), c(1));
-    expect(c(double.negativeInfinity), c(0));
   });
 
   test('grain voices fit the pool', () {
     expect(
-      StreamRecipe.gurgleRate(1) * StreamRecipe.bubbleMaxSeconds(1) +
-          StreamRecipe.clusterMaxBubbles +
+      StreamRecipe.gurgleRate(1) * StreamRecipe.bubbleMaxSeconds +
           StreamRecipe.splashRate(1) * StreamRecipe.splashMaxSeconds,
       lessThanOrEqualTo(0.6 * kMaxVoices),
     );
   });
 
-  test(
-    'one cluster at a time: the shortest gap outlasts the longest window',
-    () {
-      expect(
-        StreamRecipe.clusterGapMinSeconds * StreamRecipe.clusterGapScale(1),
-        greaterThan(StreamRecipe.clusterWindowMaxSeconds),
-      );
-    },
-  );
+  test('the centre cap folds in the run limit and the largest rise', () {
+    expect(
+      StreamRecipe.spotCentreCapHz *
+          StreamRecipe.pitchRunRatio *
+          (1 + math.ln10 * StreamRecipe.bubbleRiseMax),
+      closeTo(StreamRecipe.pitchCapHz, 1e-9),
+    );
+  });
 
   test('sine bubbles stay under the pitch cap', () {
-    expect(
-      StreamRecipe.bubbleMaxHz *
-          StreamRecipe.sizeShift(0) *
-          (1 + StreamRecipe.bubbleSpread) *
-          StreamRecipe.bubbleSweepMax,
-      lessThanOrEqualTo(StreamRecipe.pitchCapHz),
-    );
+    final a = math.log(StreamRecipe.pitchRunRatio);
+    const grid = [0.0, 0.25, 0.5, 0.75, 1.0];
+    for (final p in grid) {
+      for (final s in grid) {
+        for (final x in [-a, 0.0, a]) {
+          for (final xi in [0.0, StreamRecipe.bubbleRiseMax]) {
+            expect(
+              StreamRecipe.gurgleCentreHz(p, s) *
+                  math.exp(x) *
+                  (1 + math.ln10 * xi),
+              lessThanOrEqualTo(StreamRecipe.pitchCapHz * (1 + 1e-12)),
+              reason: 'p $p s $s x $x xi $xi',
+            );
+          }
+        }
+      }
+    }
   });
 
   test('per-grain levels fit the voice cap', () {
     expect(
-      StreamRecipe.bubbleGain * StreamRecipe.bubbleMaxLevel,
+      StreamRecipe.bubbleGain * StreamRecipe.bubbleLevelBoostMax,
       lessThanOrEqualTo(4),
     );
     expect(

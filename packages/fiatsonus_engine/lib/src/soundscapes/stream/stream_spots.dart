@@ -28,6 +28,7 @@ final class StreamSpots {
   final Float64List _cum = Float64List(maxCount);
   final Int32List _perm = Int32List(maxCount);
   int _count = 0;
+  double _total = 0.0;
 
   /// Number of spots; 0 before the first [draw].
   int get count => _count;
@@ -37,6 +38,10 @@ final class StreamSpots {
 
   /// Relative grain rate of spot [i].
   double activity(int i) => _activity[i];
+
+  /// Share of the grains at spot [i]: its activity over the total; the
+  /// shares of the spots sum to 1.
+  double share(int i) => _activity[i] / _total;
 
   /// Distance of spot [i] in metres, 2..6.
   double distance(int i) => _distance[i];
@@ -71,6 +76,7 @@ final class StreamSpots {
     for (var s = 0; s < n; s++) {
       _pitch[s] = _stratum(rng, s, n);
     }
+    _total = total;
     var run = 0.0;
     for (var s = 0; s < n; s++) {
       run += _activity[s];

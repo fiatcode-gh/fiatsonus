@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../core/engine_constants.dart';
@@ -7,26 +8,28 @@ import '../../core/soundscape.dart';
 import '../../primitives/biquad.dart';
 import '../../primitives/block_ops.dart';
 import '../../primitives/dsp_math.dart';
-import '../../primitives/event_scheduler.dart';
 import '../../primitives/grain_cloud.dart';
 import '../../primitives/modulator.dart';
 import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
 import '../../primitives/rng.dart';
 import '../../primitives/voice_pool.dart';
+import '../common/bubble.dart';
+import 'pitch_run.dart';
+import 'spot_emitter.dart';
 import 'stream_recipe.dart';
 import 'stream_spots.dart';
 
-/// The four sound layers of the stream.
-enum StreamLayer { bed, gurgle, clusters, splashes }
+/// The sound layers of the stream.
+enum StreamLayer { bed, gurgle, splashes }
 
-/// Gurgle bubbles, bubble clusters and splashes at a few fixed spots over a
-/// quiet pink bed, behind one distance low-pass and one reverb. Every recipe
-/// number lives in [StreamRecipe].
+/// A gurgle of sine bubbles emitted at a few fixed spots, each with its own
+/// walking rate and pitch runs, plus splashes, over a quiet pink bed, behind
+/// one distance low-pass and one reverb. Every recipe number lives in
+/// [StreamRecipe].
 final class StreamSoundscape implements Soundscape {
   final bool _bedOn;
   final bool _gurgleOn;
-  final bool _clustersOn;
   final bool _splashesOn;
 
   /// The only spot whose grains sound; -1 = every spot.
@@ -42,23 +45,19 @@ final class StreamSoundscape implements Soundscape {
   Modulator _centreWalk = Modulator(Rng(0), minHz: 1, maxHz: 1);
   Modulator _gainWalkA = Modulator(Rng(0), minHz: 1, maxHz: 1);
   Modulator _gainWalkB = Modulator(Rng(0), minHz: 1, maxHz: 1);
-  GrainCloud _gurgleCloud = GrainCloud(Rng(0));
-  Rng _gurgleRng = Rng(0);
-  EventScheduler _clusterScheduler = EventScheduler(
-    Rng(0),
-    minSeconds: StreamRecipe.clusterGapMinSeconds,
-    maxSeconds: StreamRecipe.clusterGapMaxSeconds,
-  );
-  Rng _clusterRng = Rng(0);
   GrainCloud _splashCloud = GrainCloud(Rng(0));
   Rng _splashRng = Rng(0);
 
-  /// Start frames of the current cluster's bubbles not yet spawned,
-  /// ascending; the first [_pendingCount] are valid.
-  final Int32List _pending = Int32List(StreamRecipe.clusterMaxBubbles);
-  int _pendingCount = 0;
-  int _clusterSpot = 0;
-  int _clustersStarted = 0;
+  /// Per spot, built for [StreamSpots.maxCount] spots in [prepare]: the
+  /// bubble timer, the bubble value generator, the rate walk and the pitch
+  /// run.
+  List<SpotEmitter> _emitters = const [];
+  List<Rng> _values = const [];
+  List<Modulator> _walks = const [];
+  List<PitchRun> _runs = const [];
+
+  /// Bubble centre of each spot for the current size.
+  final Float64List _centre = Float64List(StreamSpots.maxCount);
 
   final VoicePool _pool = VoicePool();
   final Reverb _reverb = Reverb();
@@ -74,8 +73,6 @@ final class StreamSoundscape implements Soundscape {
   final Float32List _wetL = Float32List(kBlockFrames);
   final Float32List _wetR = Float32List(kBlockFrames);
 
-  int _rate = 48000;
-
   bool _first = true;
   double _f = 0.0;
   double _s = 0.0;
@@ -85,18 +82,14 @@ final class StreamSoundscape implements Soundscape {
   // Flow-derived values.
   double _gurgleRate = 0.0;
   double _bedLevel = 0.0;
-  double _gapScale = 1.0;
 
   // Size-derived values.
-  double _sizeShift = 1.0;
-  double _bubbleMin = 0.0;
-  double _bubbleMax = 0.0;
   double _bedCentre = 0.0;
   double _bedQ = 0.0;
 
   // Rockiness-derived values.
   double _splashRate = 0.0;
-  int _clusterMax = StreamRecipe.clusterMinBubbles;
+  double _walkDepth = 0.0;
 
   // Distance-derived values.
   double _send = 0.0;
@@ -114,7 +107,6 @@ final class StreamSoundscape implements Soundscape {
   StreamSoundscape({Set<StreamLayer>? solo, int? spot})
     : _bedOn = solo == null || solo.contains(StreamLayer.bed),
       _gurgleOn = solo == null || solo.contains(StreamLayer.gurgle),
-      _clustersOn = solo == null || solo.contains(StreamLayer.clusters),
       _splashesOn = solo == null || solo.contains(StreamLayer.splashes),
       _spot = spot ?? -1;
 
@@ -130,9 +122,6 @@ final class StreamSoundscape implements Soundscape {
   /// Grains of [layer] drawn since [prepare], sounding or not; 0 for the
   /// bed.
   int grainsDrawn(StreamLayer layer) => _drawn[layer.index];
-
-  /// Clusters started since [prepare].
-  int get clustersStarted => _clustersStarted;
 
   /// Grains stolen from the voice pool since construction.
   int get stolenVoices => _pool.stolenCount;
@@ -152,7 +141,6 @@ final class StreamSoundscape implements Soundscape {
 
   @override
   void prepare(int sampleRate, int seed, NoiseBank noise) {
-    _rate = sampleRate;
     _params.prepare(sampleRate);
     _noise = noise;
 
@@ -174,14 +162,35 @@ final class StreamSoundscape implements Soundscape {
       minHz: StreamRecipe.bedGainWalkBMinHz,
       maxHz: StreamRecipe.bedGainWalkBMaxHz,
     )..prepare(sampleRate);
-    _gurgleCloud = GrainCloud(Rng(Rng.mix(seed, 3)))..prepare(sampleRate);
-    _gurgleRng = Rng(Rng.mix(seed, 4));
-    _clusterScheduler = EventScheduler(
-      Rng(Rng.mix(seed, 5)),
-      minSeconds: StreamRecipe.clusterGapMinSeconds,
-      maxSeconds: StreamRecipe.clusterGapMaxSeconds,
-    )..prepare(sampleRate);
-    _clusterRng = Rng(Rng.mix(seed, 6));
+    const spots = StreamSpots.maxCount;
+    _emitters = List<SpotEmitter>.generate(
+      spots,
+      (s) => SpotEmitter(
+        Rng(Rng.mix(seed, 100 + s)),
+        regularity: StreamRecipe.gurgleRegularity,
+      )..prepare(sampleRate),
+      growable: false,
+    );
+    _values = List<Rng>.generate(
+      spots,
+      (s) => Rng(Rng.mix(seed, 200 + s)),
+      growable: false,
+    );
+    _walks = List<Modulator>.generate(
+      spots,
+      (s) => Modulator(
+        Rng(Rng.mix(seed, 300 + s)),
+        minHz: StreamRecipe.spotWalkMinHz,
+        maxHz: StreamRecipe.spotWalkMaxHz,
+      )..prepare(sampleRate),
+      growable: false,
+    );
+    final limit = math.log(StreamRecipe.pitchRunRatio);
+    _runs = List<PitchRun>.generate(
+      spots,
+      (_) => PitchRun(limit, StreamRecipe.gurgleFreeShare),
+      growable: false,
+    );
     _splashCloud = GrainCloud(Rng(Rng.mix(seed, 7)))..prepare(sampleRate);
     _splashRng = Rng(Rng.mix(seed, 8));
 
@@ -197,8 +206,6 @@ final class StreamSoundscape implements Soundscape {
     _pool.prepare(sampleRate);
 
     _drawn.fillRange(0, _drawn.length, 0);
-    _pendingCount = 0;
-    _clustersStarted = 0;
     _bedGain = 0.0;
     _first = true;
   }
@@ -219,20 +226,19 @@ final class StreamSoundscape implements Soundscape {
       _f = f;
       _gurgleRate = StreamRecipe.gurgleRate(f);
       _bedLevel = StreamRecipe.bedLevel(f);
-      _gapScale = StreamRecipe.clusterGapScale(f);
     }
     if (first || s != _s) {
       _s = s;
-      _sizeShift = StreamRecipe.sizeShift(s);
-      _bubbleMin = StreamRecipe.bubbleMinSeconds(s);
-      _bubbleMax = StreamRecipe.bubbleMaxSeconds(s);
+      for (var i = 0; i < _spots.count; i++) {
+        _centre[i] = StreamRecipe.gurgleCentreHz(_spots.pitch(i), s);
+      }
       _bedCentre = StreamRecipe.bedCentreHz(s);
       _bedQ = StreamRecipe.bedQ(s);
     }
     if (first || k != _k) {
       _k = k;
       _splashRate = StreamRecipe.splashRate(k);
-      _clusterMax = StreamRecipe.clusterMaxCount(k);
+      _walkDepth = StreamRecipe.walkDepth(k);
     }
     if (first || d != _d) {
       _d = d;
@@ -286,7 +292,6 @@ final class StreamSoundscape implements Soundscape {
     }
 
     _spawnGurgle(frames);
-    _spawnClusters(frames);
     _spawnSplashes(frames);
     _pool.render(busL, busR, frames);
 
@@ -322,101 +327,72 @@ final class StreamSoundscape implements Soundscape {
   /// Whether grains of [spot] sound.
   bool _passes(int spot) => _spot < 0 || spot == _spot;
 
-  /// Schedules this block's gurgle bubbles.
+  /// Schedules this block's gurgle bubbles spot by spot, in index order:
+  /// advances each spot's rate walk, sets its rate and drains its timer.
+  /// Every bubble draws all six values and steps the pitch run whether or
+  /// not it sounds.
   void _spawnGurgle(int frames) {
-    final rng = _gurgleRng;
-    final cloud = _gurgleCloud..rate = _gurgleRate;
-    for (
-      var offset = cloud.nextStart(frames);
-      offset >= 0;
-      offset = cloud.nextStart(frames)
-    ) {
-      final spot = _spots.pick(rng.nextDouble());
-      _drawn[StreamLayer.gurgle.index]++;
-      _spawnBubble(rng, spot, offset, _gurgleOn && _passes(spot));
-    }
-  }
-
-  /// Starts this block's cluster, if any, then spawns the due bubbles of the
-  /// current cluster in start order. One cluster at a time: the shortest gap
-  /// outlasts the longest window (recipe test).
-  void _spawnClusters(int frames) {
-    final rng = _clusterRng;
-    final pending = _pending;
-    final scheduler = _clusterScheduler..scale = _gapScale;
-    for (
-      var offset = scheduler.nextStart(frames);
-      offset >= 0;
-      offset = scheduler.nextStart(frames)
-    ) {
-      final count =
-          StreamRecipe.clusterMinBubbles +
-          rng.nextU32() % (_clusterMax - StreamRecipe.clusterMinBubbles + 1);
-      final window = rng.range(
-        StreamRecipe.clusterWindowMinSeconds,
-        StreamRecipe.clusterWindowMaxSeconds,
-      );
-      _clusterSpot = _spots.pick(rng.nextDouble());
-      for (var n = 0; n < count; n++) {
-        final start = offset + (rng.nextDouble() * window * _rate).floor();
-        var j = n;
-        while (j > 0 && pending[j - 1] > start) {
-          pending[j] = pending[j - 1];
-          j--;
-        }
-        pending[j] = start;
+    const gurgle = StreamLayer.gurgle;
+    for (var i = 0; i < _spots.count; i++) {
+      final walk = _walks[i].next();
+      final emitter = _emitters[i]
+        ..rate = _gurgleRate * _spots.share(i) * (1 + _walkDepth * walk);
+      final rng = _values[i];
+      final run = _runs[i];
+      final audible = _gurgleOn && _passes(i);
+      for (
+        var offset = emitter.nextStart(frames);
+        offset >= 0;
+        offset = emitter.nextStart(frames)
+      ) {
+        final modeR = rng.nextDouble();
+        final pitchR = rng.nextDouble();
+        final flipR = rng.nextDouble();
+        final riseGateR = rng.nextDouble();
+        final riseR = rng.nextDouble();
+        final levelR = rng.nextDouble();
+        final x = run.next(modeR, pitchR, flipR);
+        final xi = riseGateR < StreamRecipe.bubbleRiseGate
+            ? 0.0
+            : StreamRecipe.bubbleRiseMax * riseR;
+        final f0 = _centre[i] * math.exp(x);
+        final level = StreamRecipe.bubbleLevel(levelR, f0);
+        _drawn[gurgle.index]++;
+        if (!audible) continue;
+        _spawnBubble(
+          f0,
+          xi,
+          StreamRecipe.bubbleGain * level * _spots.gain(i),
+          _spots.pan(i),
+          offset,
+        );
       }
-      _pendingCount = count;
-      _clustersStarted++;
     }
-
-    final count = _pendingCount;
-    if (count == 0) return;
-    final audible = _clustersOn && _passes(_clusterSpot);
-    var due = 0;
-    while (due < count && pending[due] < frames) {
-      _drawn[StreamLayer.clusters.index]++;
-      _spawnBubble(rng, _clusterSpot, pending[due], audible);
-      due++;
-    }
-    for (var j = due; j < count; j++) {
-      pending[j - due] = pending[j] - frames;
-    }
-    _pendingCount = count - due;
   }
 
-  /// Draws one bubble's values from [rng] after its spot and, when
-  /// [audible], starts it [offset] frames into the block: a sine rising from
-  /// the spot's pitch.
-  void _spawnBubble(Rng rng, int spot, int offset, bool audible) {
-    final pitchR = rng.nextDouble();
-    final sweep = rng.range(
-      StreamRecipe.bubbleSweepMin,
-      StreamRecipe.bubbleSweepMax,
+  /// Starts a sine bubble at [f0] Hz [offset] frames into the block, ringing
+  /// as long as [Bubble] gives (capped at `bubbleMaxSeconds`) and rising at
+  /// `xi × damping × f0` Hz/s.
+  void _spawnBubble(
+    double f0,
+    double xi,
+    double level,
+    double pan,
+    int offset,
+  ) {
+    final d = Bubble.damping(f0);
+    final length = Bubble.seconds(f0, 1.0, StreamRecipe.bubbleMaxSeconds);
+    final attack = math.min(
+      StreamRecipe.bubbleAttackSeconds,
+      length * StreamRecipe.grainAttackMaxShare,
     );
-    final lengthR = rng.nextDouble();
-    final level = rng.range(
-      StreamRecipe.bubbleMinLevel,
-      StreamRecipe.bubbleMaxLevel,
-    );
-    if (!audible) return;
-    const spread = StreamRecipe.bubbleSpread;
-    final f0 =
-        StreamRecipe.spotCentreHz(_spots.pitch(spot)) *
-        _sizeShift *
-        (1 - spread) *
-        powD((1 + spread) / (1 - spread), pitchR);
-    final length = _bubbleMin + (_bubbleMax - _bubbleMin) * lengthR;
-    final cap = length * StreamRecipe.grainAttackMaxShare;
-    const attackMax = StreamRecipe.bubbleAttackSeconds;
-    final attack = attackMax < cap ? attackMax : cap;
     _pool.spawnTone(
       f0,
-      f0 * (sweep - 1) / length,
+      xi * d * f0,
       attack,
       length - attack,
-      StreamRecipe.bubbleGain * level * _spots.gain(spot),
-      _spots.pan(spot),
+      level,
+      pan,
       offset,
     );
   }
@@ -473,6 +449,5 @@ final class StreamSoundscape implements Soundscape {
     _distanceLp.reset();
     _reverb.reset();
     _pool.reset();
-    _pendingCount = 0;
   }
 }

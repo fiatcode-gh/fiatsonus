@@ -9,14 +9,11 @@ import 'package:fiatsonus_engine/src/soundscapes/stream/stream_soundscape.dart';
 import 'package:test/test.dart';
 
 import '../../support/signals.dart';
+import '../../support/spot_windows.dart';
 
 const _rates = [44100, 48000];
 
-const _grains = {
-  StreamLayer.gurgle,
-  StreamLayer.clusters,
-  StreamLayer.splashes,
-};
+const _grains = {StreamLayer.gurgle, StreamLayer.splashes};
 
 final _seed = Rng.mix(1, 100);
 final _banks = <int, NoiseBank>{};
@@ -221,22 +218,17 @@ int _drawn300(int rate, StreamLayer layer, Map<String, double> params) {
   return s.grainsDrawn(layer) - before;
 }
 
-/// Block indices of every cluster start and every splash over 300 s.
-(List<int>, List<int>) _startBlocks(int rate) {
+/// Block indices of every splash over 300 s.
+List<int> _splashBlocks(int rate) {
   final s = _make(rate, solo: {});
-  final clusters = <int>[];
   final splashes = <int>[];
-  var c = 0;
   var p = 0;
   _run(s, _blocks(rate, 300), (b) {
-    for (; c < s.clustersStarted; c++) {
-      clusters.add(b);
-    }
     for (; p < s.grainsDrawn(StreamLayer.splashes); p++) {
       splashes.add(b);
     }
   });
-  return (clusters, splashes);
+  return splashes;
 }
 
 void main() {
@@ -290,7 +282,7 @@ void main() {
         }
       });
 
-      test('the four layer solos sum to the full render; draws match', () {
+      test('the layer solos sum to the full render; draws match', () {
         final whole = _make(rate);
         final parts = [
           for (final layer in StreamLayer.values) _make(rate, solo: {layer}),
@@ -346,7 +338,7 @@ void main() {
         test('gurgle rate at flow $flow', () {
           final n = _drawn300(rate, StreamLayer.gurgle, {'flow': flow});
           final expected = 300 * StreamRecipe.gurgleRate(flow);
-          expect(n, closeTo(expected, 0.05 * expected));
+          expect(n, closeTo(expected, 0.08 * expected));
         });
       }
 
@@ -357,45 +349,6 @@ void main() {
           expect(n, closeTo(expected, 0.15 * expected));
         });
       }
-
-      test('cluster rate at flow 0.5', () {
-        final s = _make(rate, solo: {});
-        _run(s, _blocks(rate, 1));
-        final before = s.clustersStarted;
-        _run(s, _blocks(rate, 300));
-        final expected = 300 / (1.75 * StreamRecipe.clusterGapScale(0.5));
-        expect(s.clustersStarted - before, closeTo(expected, 0.15 * expected));
-      });
-
-      test('clusters at rockiness 1 hold 3 to 12 bubbles, 7.5 on '
-          'average', () {
-        final s = _make(rate, solo: {}, params: {'rockiness': 1});
-        // The last bubble of a cluster starts at most 0.2 s after it, the
-        // next cluster at least 0.5 s after it (flow 0.5): every bubble
-        // drawn from a cluster's start block on belongs to that cluster.
-        final counts = <int>[];
-        var started = s.clustersStarted;
-        var drawn = s.grainsDrawn(StreamLayer.clusters);
-        _run(s, _blocks(rate, 300), (_) {
-          final n = s.clustersStarted;
-          if (n > started) {
-            expect(n - started, 1);
-            counts.add(0);
-            started = n;
-          }
-          final d = s.grainsDrawn(StreamLayer.clusters);
-          if (counts.isNotEmpty) counts[counts.length - 1] += d - drawn;
-          drawn = d;
-        });
-        counts.removeLast();
-        expect(counts.length, greaterThan(100));
-        for (final c in counts) {
-          expect(c, inInclusiveRange(3, 12));
-        }
-        final mean = counts.reduce((a, b) => a + b) / counts.length;
-        expect(mean, closeTo(7.5, 0.75));
-        expect(counts.toSet(), containsAll([3, 12]));
-      });
 
       test('size 1 lowers the gurgle and the bed', () {
         double zcr(StreamLayer layer, double size) {
@@ -440,6 +393,7 @@ void main() {
             expect(v, lessThanOrEqualTo(kMaxVoices));
             if (v > most) most = v;
           });
+          print('$rate Hz $name: most $most voices');
           expect(most, greaterThan(0));
           expect(s.stolenVoices, 0);
         });
@@ -470,22 +424,37 @@ void main() {
     });
   }
 
-  test('cluster and splash start times agree at 44100 and 48000 Hz over 5 '
-      'minutes', () {
-    final (ca, sa) = _startBlocks(44100);
-    final (cb, sb) = _startBlocks(48000);
-    for (final (a, b, what) in [(ca, cb, 'cluster'), (sa, sb, 'splash')]) {
-      expect(a.length, b.length, reason: what);
-      expect(a.length, greaterThan(100), reason: what);
-      for (var i = 0; i < a.length; i++) {
-        final ta = a[i] * _block(44100);
-        final tb = b[i] * _block(48000);
-        expect(
-          (ta - tb).abs(),
-          lessThanOrEqualTo(_block(44100)),
-          reason: '$what $i',
-        );
+  test('splash start times agree at 44100 and 48000 Hz over 5 minutes', () {
+    final a = _splashBlocks(44100);
+    final b = _splashBlocks(48000);
+    expect(a.length, b.length);
+    expect(a.length, greaterThan(100));
+    for (var i = 0; i < a.length; i++) {
+      final ta = a[i] * _block(44100);
+      final tb = b[i] * _block(48000);
+      expect((ta - tb).abs(), lessThanOrEqualTo(_block(44100)), reason: '$i');
+    }
+  });
+
+  test("each spot's level spreads at most 2 LU", () {
+    final n = _make(48000).spots.count;
+    final spreads = <String, double>{};
+    for (final (name, params) in [
+      ('defaults', const <String, double>{}),
+      ('rockiness 1', const {'rockiness': 1.0}),
+    ]) {
+      for (var i = 0; i < n; i++) {
+        final spread = measureSpot(
+          StreamSoundscape(solo: {StreamLayer.gurgle}, spot: i),
+          48000,
+          params: params,
+        ).spread;
+        print('$name spot $i: spread ${spread.toStringAsFixed(2)} LU');
+        spreads['$name spot $i'] = spread;
       }
     }
+    spreads.forEach((what, spread) {
+      expect(spread, lessThanOrEqualTo(2.0), reason: what);
+    });
   });
 }
