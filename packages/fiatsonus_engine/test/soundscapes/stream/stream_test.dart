@@ -6,8 +6,10 @@ import 'package:fiatsonus_engine/src/primitives/noise_table.dart';
 import 'package:fiatsonus_engine/src/primitives/rng.dart';
 import 'package:fiatsonus_engine/src/soundscapes/stream/stream_recipe.dart';
 import 'package:fiatsonus_engine/src/soundscapes/stream/stream_soundscape.dart';
+import 'package:fiatsonus_engine/src/tooling/texture_metrics.dart';
 import 'package:test/test.dart';
 
+import '../../checks/soundscape_checks.dart';
 import '../../support/signals.dart';
 import '../../support/spot_windows.dart';
 
@@ -114,6 +116,41 @@ double _zeroCrossingRate(Float32List x, int from, int to) {
     if ((x[i - 1] < 0) != (x[i] < 0)) n++;
   }
   return n / (to - from);
+}
+
+/// Texture of the rush solo through the master at 48 kHz, 10–70 s, at
+/// [params], with the low corner at [lowHz].
+TextureMetrics _rushTexture({
+  Map<String, double> params = const {},
+  double lowHz = 500,
+}) {
+  final run = renderMaster(
+    StreamSoundscape(solo: {StreamLayer.rush}),
+    rate: 48000,
+    seconds: 70,
+    params: params,
+  );
+  return measureTexture(run.out, 48000, run.at(10), run.at(70), lowHz: lowHz);
+}
+
+/// Standard deviation in dB of the 100 ms frame levels of 16-bit
+/// interleaved stereo [out] over frames `[from, to)`.
+double _frameLevelStdDb(Int16List out, int rate, int from, int to) {
+  final size = rate ~/ 10;
+  final levels = <double>[];
+  for (var start = from; start + size <= to; start += size) {
+    var sum = 0.0;
+    for (var i = 2 * start; i < 2 * (start + size); i++) {
+      sum += out[i].toDouble() * out[i];
+    }
+    levels.add(10 * math.log(sum / (2 * size) + 1e-12) / math.ln10);
+  }
+  final mean = levels.reduce((a, b) => a + b) / levels.length;
+  var variance = 0.0;
+  for (final l in levels) {
+    variance += (l - mean) * (l - mean);
+  }
+  return math.sqrt(variance / levels.length);
 }
 
 bool _allFinite(Float32List buf) {
@@ -294,7 +331,7 @@ void main() {
           }
         }
         expect(whole.grainsDrawn(StreamLayer.gurgle), greaterThan(0));
-        expect(whole.grainsDrawn(StreamLayer.bed), 0);
+        expect(whole.grainsDrawn(StreamLayer.rush), 0);
       });
 
       test('the per-spot grain renders sum to the grain render; draws '
@@ -350,19 +387,32 @@ void main() {
         });
       }
 
-      test('size 1 lowers the gurgle and the bed', () {
-        double zcr(StreamLayer layer, double size) {
+      test('size 1 lowers the gurgle and the rush', () {
+        double zcr(double size) {
           final (l, _) = _render(
-            _make(rate, solo: {layer}, params: {'size': size}),
+            _make(rate, solo: {StreamLayer.gurgle}, params: {'size': size}),
             _blocks(rate, 60),
           );
           return _zeroCrossingRate(l, _at(rate, 5), _at(rate, 60));
         }
 
-        final gurgle = zcr(StreamLayer.gurgle, 1) / zcr(StreamLayer.gurgle, 0);
-        expect(gurgle, inInclusiveRange(0.3, 0.6));
-        final bed = zcr(StreamLayer.bed, 1) / zcr(StreamLayer.bed, 0);
-        expect(bed, lessThanOrEqualTo(0.5));
+        expect(zcr(1) / zcr(0), inInclusiveRange(0.3, 0.6));
+        if (rate != 48000) return;
+        double below(double size) =>
+            _rushTexture(params: {'size': size}, lowHz: 1000).belowShare;
+        expect(below(1), greaterThan(below(0)));
+      });
+
+      test('the rush solo at flow 0 is 6 dB under flow 1', () {
+        double level(double flow) {
+          final (l, r) = _render(
+            _make(rate, solo: {StreamLayer.rush}, params: {'flow': flow}),
+            _blocks(rate, 60),
+          );
+          return _rmsStereo(l, r, _at(rate, 5), _at(rate, 60));
+        }
+
+        expect(ratioDb(level(1), level(0)), closeTo(6.0, 0.5));
       });
 
       test('distance 1 is 6 to 14 dB below distance 0', () {
@@ -434,6 +484,23 @@ void main() {
       final tb = b[i] * _block(48000);
       expect((ta - tb).abs(), lessThanOrEqualTo(_block(44100)), reason: '$i');
     }
+  });
+
+  test('the rush solo leans high at defaults', () {
+    final run = renderMaster(
+      StreamSoundscape(solo: {StreamLayer.rush}),
+      rate: 48000,
+      seconds: 70,
+    );
+    final m = measureTexture(run.out, 48000, run.at(10), run.at(70));
+    final std = _frameLevelStdDb(run.out, 48000, run.at(10), run.at(70));
+    print(
+      'rush solo: above2k ${m.aboveShare.toStringAsFixed(3)} '
+      'below500 ${m.belowShare.toStringAsFixed(3)} '
+      'frame level std ${std.toStringAsFixed(2)} dB',
+    );
+    expect(m.aboveShare, greaterThanOrEqualTo(0.25));
+    expect(m.belowShare, lessThanOrEqualTo(0.17));
   });
 
   test("each spot's level spreads at most 2 LU", () {

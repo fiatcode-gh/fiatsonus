@@ -11,17 +11,19 @@ typedef _Fn = double Function(double);
 
 const _functions = <String, _Fn>{
   'gurgleRate': StreamRecipe.gurgleRate,
-  'bedLevel': StreamRecipe.bedLevel,
+  'rushLevel': _rushLevelDiagonal,
   'sizeShift': StreamRecipe.sizeShift,
+  'rushShift': StreamRecipe.rushShift,
   'walkDepth': StreamRecipe.walkDepth,
-  'bedCentreHz': StreamRecipe.bedCentreHz,
-  'bedQ': StreamRecipe.bedQ,
+  'rushHighGain': StreamRecipe.rushHighGain,
   'splashRate': StreamRecipe.splashRate,
   'distanceLowPassHz': StreamRecipe.distanceLowPassHz,
   'reverbSend': StreamRecipe.reverbSend,
   'outputGain': StreamRecipe.outputGain,
   'spotCentreHz': StreamRecipe.spotCentreHz,
 };
+
+double _rushLevelDiagonal(double x) => StreamRecipe.rushLevel(x, x);
 
 void main() {
   test('params: ids, labels, defaults, order and smoothing', () {
@@ -42,21 +44,38 @@ void main() {
     expect(StreamRecipe.gurgleRate(0), closeTo(15, 1e-3));
     expect(StreamRecipe.gurgleRate(0.5), closeTo(52.123, 1e-3));
     expect(StreamRecipe.gurgleRate(1), closeTo(120, 1e-3));
+  });
+
+  test('rush level: half at flow 0 and size 0.4, +0.9 dB at flow 1 and '
+      'size 1', () {
     expect(
-      StreamRecipe.bedLevel(0),
-      closeTo(0.5 * StreamRecipe.bedGain, 1e-12),
+      StreamRecipe.rushLevel(0, 0.4),
+      closeTo(0.5 * StreamRecipe.rushGain, 1e-12),
     );
-    expect(StreamRecipe.bedLevel(1), closeTo(StreamRecipe.bedGain, 1e-12));
+    expect(
+      StreamRecipe.rushLevel(1, 1),
+      closeTo(StreamRecipe.rushGain * dbToGain(0.9), 1e-12),
+    );
+  });
+
+  test('rush high gain: 0.5 at rockiness 0.4, +1.8 dB at rockiness 1', () {
+    expect(StreamRecipe.rushHighGain(0.4), closeTo(0.5, 1e-12));
+    expect(StreamRecipe.rushHighGain(1), closeTo(0.5 * dbToGain(1.8), 1e-12));
+  });
+
+  test('rush levels fit the band clamp', () {
+    expect(
+      StreamRecipe.rushLevel(1, 1) * math.max(1, StreamRecipe.rushHighGain(1)),
+      lessThanOrEqualTo(4),
+    );
   });
 
   test('size mappings', () {
     expect(StreamRecipe.sizeShift(0), closeTo(1.5, 1e-4));
     expect(StreamRecipe.sizeShift(0.4), closeTo(1.00413, 1e-4));
     expect(StreamRecipe.sizeShift(1), closeTo(0.55, 1e-4));
-    expect(StreamRecipe.bedCentreHz(0), closeTo(2500, 1e-9));
-    expect(StreamRecipe.bedCentreHz(1), closeTo(600, 1e-9));
-    expect(StreamRecipe.bedQ(0), closeTo(0.8, 1e-12));
-    expect(StreamRecipe.bedQ(1), closeTo(0.5, 1e-12));
+    expect(StreamRecipe.rushShift(0), closeTo(1.3, 1e-12));
+    expect(StreamRecipe.rushShift(1), closeTo(0.7, 1e-12));
   });
 
   test('rockiness mappings', () {

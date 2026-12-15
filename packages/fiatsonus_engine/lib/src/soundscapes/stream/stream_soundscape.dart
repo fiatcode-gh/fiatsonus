@@ -15,20 +15,21 @@ import '../../primitives/reverb.dart';
 import '../../primitives/rng.dart';
 import '../../primitives/voice_pool.dart';
 import '../common/bubble.dart';
+import '../common/flutter_band.dart';
 import 'pitch_run.dart';
 import 'spot_emitter.dart';
 import 'stream_recipe.dart';
 import 'stream_spots.dart';
 
 /// The sound layers of the stream.
-enum StreamLayer { bed, gurgle, splashes }
+enum StreamLayer { rush, gurgle, splashes }
 
 /// A gurgle of sine bubbles emitted at a few fixed spots, each with its own
-/// walking rate and pitch runs, plus splashes, over a quiet pink bed, behind
-/// one distance low-pass and one reverb. Every recipe number lives in
-/// [StreamRecipe].
+/// walking rate and pitch runs, plus splashes, over a rush of three
+/// fluttering noise bands, behind one distance low-pass and one reverb.
+/// Every recipe number lives in [StreamRecipe].
 final class StreamSoundscape implements Soundscape {
-  final bool _bedOn;
+  final bool _rushOn;
   final bool _gurgleOn;
   final bool _splashesOn;
 
@@ -40,11 +41,11 @@ final class StreamSoundscape implements Soundscape {
   final Int32List _drawn = Int32List(StreamLayer.values.length);
 
   late NoiseBank _noise;
-  int _pinkPos = 0;
 
-  Modulator _centreWalk = Modulator(Rng(0), minHz: 1, maxHz: 1);
-  Modulator _gainWalkA = Modulator(Rng(0), minHz: 1, maxHz: 1);
-  Modulator _gainWalkB = Modulator(Rng(0), minHz: 1, maxHz: 1);
+  final FlutterBand _rushLow = _rushBand();
+  final FlutterBand _rushMid = _rushBand();
+  final FlutterBand _rushHigh = _rushBand();
+
   GrainCloud _splashCloud = GrainCloud(Rng(0));
   Rng _splashRng = Rng(0);
 
@@ -62,8 +63,6 @@ final class StreamSoundscape implements Soundscape {
   final VoicePool _pool = VoicePool();
   final Reverb _reverb = Reverb();
 
-  final Biquad _bedBp = Biquad();
-  final Biquad _bedLp = Biquad();
   final Biquad _distanceLp = Biquad();
 
   final Float32List _tempL = Float32List(kBlockFrames);
@@ -81,15 +80,17 @@ final class StreamSoundscape implements Soundscape {
 
   // Flow-derived values.
   double _gurgleRate = 0.0;
-  double _bedLevel = 0.0;
+
+  // Flow- and size-derived values.
+  double _rushLevel = 0.0;
 
   // Size-derived values.
-  double _bedCentre = 0.0;
-  double _bedQ = 0.0;
+  double _rushShift = 0.0;
 
   // Rockiness-derived values.
   double _splashRate = 0.0;
   double _walkDepth = 0.0;
+  double _rushHighGain = 0.0;
 
   // Distance-derived values.
   double _send = 0.0;
@@ -98,14 +99,13 @@ final class StreamSoundscape implements Soundscape {
   // Values reached at the end of the previous block.
   double _prevSend = 0.0;
   double _prevOutputGain = 0.0;
-  double _bedGain = 0.0;
 
   /// [solo] null renders every layer; a set renders only those layers.
   /// [spot] null sounds the grains of every spot; an index sounds only that
   /// spot's grains. Every grain is drawn whatever the solo and spot, so
   /// stems and per-spot renders sum to the full render.
   StreamSoundscape({Set<StreamLayer>? solo, int? spot})
-    : _bedOn = solo == null || solo.contains(StreamLayer.bed),
+    : _rushOn = solo == null || solo.contains(StreamLayer.rush),
       _gurgleOn = solo == null || solo.contains(StreamLayer.gurgle),
       _splashesOn = solo == null || solo.contains(StreamLayer.splashes),
       _spot = spot ?? -1;
@@ -120,7 +120,7 @@ final class StreamSoundscape implements Soundscape {
   StreamSpots get spots => _spots;
 
   /// Grains of [layer] drawn since [prepare], sounding or not; 0 for the
-  /// bed.
+  /// rush.
   int grainsDrawn(StreamLayer layer) => _drawn[layer.index];
 
   /// Grains stolen from the voice pool since construction.
@@ -133,8 +133,9 @@ final class StreamSoundscape implements Soundscape {
   /// no voice is active. Scans the reverb memory: diagnostics only, never
   /// called from render.
   bool get isQuiet =>
-      _bedBp.isQuiet &&
-      _bedLp.isQuiet &&
+      _rushLow.isQuiet &&
+      _rushMid.isQuiet &&
+      _rushHigh.isQuiet &&
       _distanceLp.isQuiet &&
       _reverb.isQuiet &&
       _pool.activeCount == 0;
@@ -145,23 +146,9 @@ final class StreamSoundscape implements Soundscape {
     _noise = noise;
 
     _spots.draw(Rng(Rng.mix(seed, 1)));
-    final bedRng = Rng(Rng.mix(seed, 2));
-    _pinkPos = bedRng.nextU32() % noise.pink.length;
-    _centreWalk = Modulator(
-      bedRng,
-      minHz: StreamRecipe.bedWalkMinHz,
-      maxHz: StreamRecipe.bedWalkMaxHz,
-    )..prepare(sampleRate);
-    _gainWalkA = Modulator(
-      bedRng,
-      minHz: StreamRecipe.bedGainWalkAMinHz,
-      maxHz: StreamRecipe.bedGainWalkAMaxHz,
-    )..prepare(sampleRate);
-    _gainWalkB = Modulator(
-      bedRng,
-      minHz: StreamRecipe.bedGainWalkBMinHz,
-      maxHz: StreamRecipe.bedGainWalkBMaxHz,
-    )..prepare(sampleRate);
+    _rushLow.prepare(sampleRate, Rng(Rng.mix(seed, 2)), noise.pink);
+    _rushMid.prepare(sampleRate, Rng(Rng.mix(seed, 3)), noise.pink);
+    _rushHigh.prepare(sampleRate, Rng(Rng.mix(seed, 4)), noise.white);
     const spots = StreamSpots.maxCount;
     _emitters = List<SpotEmitter>.generate(
       spots,
@@ -194,19 +181,11 @@ final class StreamSoundscape implements Soundscape {
     _splashCloud = GrainCloud(Rng(Rng.mix(seed, 7)))..prepare(sampleRate);
     _splashRng = Rng(Rng.mix(seed, 8));
 
-    _bedBp.prepare(sampleRate);
-    _bedLp.prepare(sampleRate);
     _distanceLp.prepare(sampleRate);
-    _bedLp.set(
-      BiquadType.lowPass,
-      StreamRecipe.bedLowPassHz,
-      StreamRecipe.lowPassQ,
-    );
     _reverb.prepare(sampleRate);
     _pool.prepare(sampleRate);
 
     _drawn.fillRange(0, _drawn.length, 0);
-    _bedGain = 0.0;
     _first = true;
   }
 
@@ -222,23 +201,27 @@ final class StreamSoundscape implements Soundscape {
     final d = _params.value(StreamRecipe.distanceIndex);
     final first = _first;
 
-    if (first || f != _f) {
+    final flowChanged = first || f != _f;
+    final sizeChanged = first || s != _s;
+    if (flowChanged) {
       _f = f;
       _gurgleRate = StreamRecipe.gurgleRate(f);
-      _bedLevel = StreamRecipe.bedLevel(f);
     }
-    if (first || s != _s) {
+    if (sizeChanged) {
       _s = s;
       for (var i = 0; i < _spots.count; i++) {
         _centre[i] = StreamRecipe.gurgleCentreHz(_spots.pitch(i), s);
       }
-      _bedCentre = StreamRecipe.bedCentreHz(s);
-      _bedQ = StreamRecipe.bedQ(s);
+      _rushShift = StreamRecipe.rushShift(s);
+    }
+    if (flowChanged || sizeChanged) {
+      _rushLevel = StreamRecipe.rushLevel(f, s);
     }
     if (first || k != _k) {
       _k = k;
       _splashRate = StreamRecipe.splashRate(k);
       _walkDepth = StreamRecipe.walkDepth(k);
+      _rushHighGain = StreamRecipe.rushHighGain(k);
     }
     if (first || d != _d) {
       _d = d;
@@ -251,22 +234,9 @@ final class StreamSoundscape implements Soundscape {
       );
     }
 
-    var bedGain = 0.0;
-    var walk = 0.0;
-    if (_bedOn) {
-      walk = _centreWalk.next();
-      _gainWalkA.next();
-      _gainWalkB.next();
-      bedGain = _gainWalkB.modulate(
-        _gainWalkA.modulate(_bedLevel, StreamRecipe.bedGainWalkADepth),
-        StreamRecipe.bedGainWalkBDepth,
-      );
-    }
-
     if (first) {
       _prevSend = _send;
       _prevOutputGain = _outputGain;
-      _bedGain = bedGain;
       _first = false;
     }
 
@@ -275,22 +245,7 @@ final class StreamSoundscape implements Soundscape {
     clearBlock(busL, frames);
     clearBlock(busR, frames);
 
-    if (_bedOn) {
-      final tempL = _tempL;
-      final tempR = _tempR;
-      _bedBp.set(
-        BiquadType.bandPass,
-        _bedCentre * (1 + StreamRecipe.bedWalkSpan * walk),
-        _bedQ,
-      );
-      _pinkPos = _noise.pink.read(tempL, tempR, _pinkPos, frames, 1.0);
-      _bedBp.processStereo(tempL, tempR, frames);
-      _bedLp.processStereo(tempL, tempR, frames);
-      addRamp(tempL, busL, frames, _bedGain, bedGain);
-      addRamp(tempR, busR, frames, _bedGain, bedGain);
-      _bedGain = bedGain;
-    }
-
+    _renderRush(frames);
     _spawnGurgle(frames);
     _spawnSplashes(frames);
     _pool.render(busL, busR, frames);
@@ -323,6 +278,44 @@ final class StreamSoundscape implements Soundscape {
     _prevSend = _send;
     _prevOutputGain = _outputGain;
   }
+
+  /// Builds one rush band with the rush walk rates.
+  static FlutterBand _rushBand() => FlutterBand(
+    slowMinHz: StreamRecipe.rushSlowMinHz,
+    slowMaxHz: StreamRecipe.rushSlowMaxHz,
+    fastMinHz: StreamRecipe.rushFastMinHz,
+    fastMaxHz: StreamRecipe.rushFastMaxHz,
+  );
+
+  /// Sets and renders the three rush bands into the bus, each exactly once
+  /// per block; at level 0 when the rush is not in the solo, so their walks
+  /// still advance.
+  void _renderRush(int frames) {
+    final level = _rushOn ? _rushLevel : 0.0;
+    _rushLow.setBand(
+      StreamRecipe.rushLowHz * _rushShift,
+      StreamRecipe.rushLowQ,
+    );
+    _rushMid.setBand(
+      StreamRecipe.rushMidHz * math.sqrt(_rushShift),
+      StreamRecipe.rushMidQ,
+    );
+    _rushHigh.setBand(StreamRecipe.rushHighHz, StreamRecipe.rushHighQ);
+    _renderBand(_rushLow, frames, level);
+    _renderBand(_rushMid, frames, level);
+    _renderBand(_rushHigh, frames, level * _rushHighGain);
+  }
+
+  void _renderBand(FlutterBand band, int frames, double level) => band.render(
+    _tempL,
+    _tempR,
+    _busL,
+    _busR,
+    frames,
+    level,
+    StreamRecipe.rushSlowDepth,
+    StreamRecipe.rushFastDepth,
+  );
 
   /// Whether grains of [spot] sound.
   bool _passes(int spot) => _spot < 0 || spot == _spot;
@@ -444,8 +437,9 @@ final class StreamSoundscape implements Soundscape {
 
   @override
   void reset() {
-    _bedBp.reset();
-    _bedLp.reset();
+    _rushLow.reset();
+    _rushMid.reset();
+    _rushHigh.reset();
     _distanceLp.reset();
     _reverb.reset();
     _pool.reset();
