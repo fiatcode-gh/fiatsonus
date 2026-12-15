@@ -28,6 +28,29 @@ Int16List _stereo(List<double> mono) {
   return out;
 }
 
+/// Mono samples of a 200 Hz sine, [frames] frames of [frameSamples] (a whole
+/// number of periods, so each frame starts on a zero crossing) whose frame
+/// `k` has peak `peak(k)`.
+List<double> _framedSine(
+  int frames,
+  int frameSamples,
+  double Function(int k) peak,
+) {
+  final w = 2 * math.pi * 200 / _rate;
+  return [
+    for (var i = 0; i < frames * frameSamples; i++)
+      peak(i ~/ frameSamples) * math.sin(w * i),
+  ];
+}
+
+/// Adds a 4 kHz tone at peak 0.5, [samples] long from [start], to [mono].
+void _addBurst(List<double> mono, int start, int samples) {
+  final w = 2 * math.pi * 4000 / _rate;
+  for (var i = 0; i < samples; i++) {
+    mono[start + i] += 0.5 * math.sin(w * i);
+  }
+}
+
 TextureMetrics _measure(Int16List data) =>
     measureTexture(data, _rate, 0, data.length ~/ 2);
 
@@ -88,6 +111,18 @@ void main() {
     test('steady noise reads 0', () {
       expect(_measure(_noise(3277, gated: false)).gapShare, 0.0);
     });
+
+    test('a frame 9.1 dB under its block mean is no gap, 11.6 dB under is', () {
+      // Per 100-frame block: 90 frames at full peak, 5 at a third (9.1 dB
+      // under the block's power mean) and 5 at a quarter (11.6 dB under).
+      final mono = _framedSine(1000, 480, (k) {
+        final j = k % 100;
+        if (j >= 10 && j < 15) return 0.1 / 3;
+        if (j >= 20 && j < 25) return 0.1 / 4;
+        return 0.1;
+      });
+      expect(_measure(_stereo(mono)).gapShare, 0.05);
+    });
   });
 
   group('cracks and pops', () {
@@ -95,16 +130,51 @@ void main() {
 
     test('19 short 4 kHz bursts read as 19 cracks and 19 pops', () {
       final mono = background();
-      final w = 2 * math.pi * 4000 / _rate;
       for (var k = 0; k < 19; k++) {
-        final start = ((0.75 + 0.5 * k) * _rate).round();
-        for (var i = 0; i < 96; i++) {
-          mono[start + i] += 0.5 * math.sin(w * i);
-        }
+        _addBurst(mono, ((0.75 + 0.5 * k) * _rate).round(), 96);
       }
       final m = _measure(_stereo(mono));
       expect(m.cracksPerSecond, closeTo(19 / 9.8, 1e-6));
       expect(m.popsPerSecond, closeTo(19 / 9.5, 1e-6));
+    });
+
+    test('a crack 24 frames after the last is refractory, 25 after counts', () {
+      // Each 1 ms burst sits mid-frame, so the high-pass rings out inside its
+      // own 2 ms frame. Pairs 25 frames apart give two cracks, 24 apart one.
+      final mono = background();
+      for (var k = 0; k < 10; k++) {
+        final start = ((0.75 + 0.5 * k) * _rate).round() + 24;
+        final gap = k.isEven ? 25 : 24;
+        _addBurst(mono, start, 48);
+        _addBurst(mono, start + gap * 96, 48);
+      }
+      expect(_measure(_stereo(mono)).cracksPerSecond, closeTo(15 / 9.8, 1e-9));
+    });
+
+    test('a pop 9 frames after the last is refractory, 10 after counts', () {
+      final mono = background();
+      for (var k = 0; k < 10; k++) {
+        final start = ((0.75 + 0.5 * k) * _rate).round();
+        final gap = k.isEven ? 10 : 9;
+        _addBurst(mono, start, 240);
+        _addBurst(mono, start + gap * 240, 240);
+      }
+      expect(_measure(_stereo(mono)).popsPerSecond, closeTo(15 / 9.5, 1e-9));
+    });
+
+    test('pops compare against the upper median of the previous 100', () {
+      // 5 ms frames alternate 0.01 and 0.03 peak (9.5 dB apart), so every
+      // window of 100 holds 50 of each and its upper median is the louder
+      // level. Probes replace a louder frame every 100: 0.1 (10.5 dB above
+      // the upper median) pops, 0.05 (4.4 dB above it, 14 dB above the
+      // lower one) does not.
+      final mono = _framedSine(2000, 240, (k) {
+        if (k >= 151 && (k - 151) % 100 == 0) {
+          return (k - 151) % 200 == 0 ? 0.1 : 0.05;
+        }
+        return k.isEven ? 0.01 : 0.03;
+      });
+      expect(_measure(_stereo(mono)).popsPerSecond, closeTo(10 / 9.5, 1e-9));
     });
 
     test('the quiet background alone reads 0', () {
@@ -122,15 +192,34 @@ void main() {
       );
     });
 
-    test('2 % of 5 ms frames 20 dB louder read 20', () {
-      final mono = _sine(200, 0.05, 10);
-      for (var k = 0; k < 40; k++) {
-        final start = (25 + 50 * k) * 240;
-        for (var i = start; i < start + 240; i++) {
-          mono[i] *= 10;
-        }
-      }
-      expect(_measure(_stereo(mono)).crest99Db, closeTo(20.0, 0.01));
+    List<double> withLoudFrames(int count) => _framedSine(
+      2000,
+      240,
+      (k) => k % 100 == 50 && k ~/ 100 < count ? 0.5 : 0.05,
+    );
+
+    test('1 % of 5 ms frames 20 dB louder read 20', () {
+      expect(
+        _measure(_stereo(withLoudFrames(20))).crest99Db,
+        closeTo(20.0, 0.01),
+      );
+    });
+
+    test('0.95 % of 5 ms frames 20 dB louder read 0', () {
+      expect(
+        _measure(_stereo(withLoudFrames(19))).crest99Db,
+        closeTo(0.0, 0.01),
+      );
+    });
+
+    test('digital silence sits at -120 dB', () {
+      // 6 s of silence then 4 s of a 0.5 peak sine: the median 5 ms frame is
+      // silent, the 99th percentile one is the sine at 10·log10(0.125).
+      final mono = _framedSine(2000, 240, (k) => k < 1200 ? 0.0 : 0.5);
+      expect(
+        _measure(_stereo(mono)).crest99Db,
+        closeTo(10 * math.log(0.125) / math.ln10 + 120, 0.01),
+      );
     });
   });
 

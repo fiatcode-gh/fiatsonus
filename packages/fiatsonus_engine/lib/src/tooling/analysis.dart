@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// One K-weighting biquad stage (transposed direct form II, double state).
+/// One biquad stage (transposed direct form II, double state).
 final class _Stage {
   final double b0, b1, b2, a1, a2;
   double z1 = 0.0, z2 = 0.0;

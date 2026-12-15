@@ -26,7 +26,7 @@ Their `phone_lufs`, −21.75 (waterfall) and −20.72 (Ocean), are the first two
 - **D2 — `FlutterBand`'s walks advance on every call, also while silent.** A layer's motion never depends on when it was audible, and a neutral (0) level adds exactly nothing (P6): while the gain is 0 at both ends of a block the table is not read and the filter does not run. The walks advance once per call, so a band is rendered once per engine block.
 - **D3 — The metrics reproduce the code behind the report's table, not its prose.** crest99 is the 99th percentile of the 5 ms frame levels minus their median; the share below 500 Hz is 1 − the share kept by a 500 Hz high-pass. That way `stream` can cross-check against the report's numbers. `sd10` is left out: it is not in the contract.
 - **D4 — Phone weighting is BS.1770 behind a 300 Hz high-pass.** `PhoneLoudnessMeter` sits beside `LoudnessMeter` and runs a second-order 300 Hz high-pass (Q 0.7071) before the K-weighting, in double precision, with no re-quantisation to 16 bit. Both meters share one `lufs` formula; `LoudnessMeter`'s output is unchanged.
-- **D5 — `tool/metrics.dart` renders through `renderOffline` and measures `[from, secs − 4)`.** The default 74 s render makes the window 10–70 s, the report's window, and stops before the 4 s fade-out.
+- **D5 — `tool/metrics.dart` renders through `renderOffline` and measures `[from, secs − 4)`.** The default 74 s render makes the window 10–70 s, the report's window. It ends before the fade-out: `renderOffline` fades over 3 s from a stop frame between 3 s + 2048 and 3 s + 1024 frames before the end (70.976 s at the defaults).
 
 ## Rejected alternatives
 
@@ -41,7 +41,7 @@ Their `phone_lufs`, −21.75 (waterfall) and −20.72 (Ocean), are the first two
 - **Call `setBand` after `prepare`.** `prepare` leaves the band-pass a passthrough.
 - **Give each band its own `Rng` (P5).** `prepare` draws the table position, then the slow walk, then the fast walk, and the walks keep the generator.
 - **A level above 4 is capped.** `FlutterBand` clamps its level to 0..4; a unit whose trim wants more must say so.
-- **The crack metric fires on broadband noise.** 16.82 per second on 20 s of uniform white noise at 48 kHz (scratch run for this record). It is meant for mixes dominated by low frequencies; compare it only between renders of the same soundscape.
+- **The crack metric fires on broadband noise.** About 15 per second on 20 s of full-scale uniform white noise at 48 kHz with identical channels, about 16.5 with independent channels (scratch runs, five seeds each: 14.60–15.10 and 16.41–16.62). It is meant for mixes dominated by low frequencies; compare it only between renders of the same soundscape.
 - **`--secs 70` measures 10–66 s,** not the report's 10–70 s; keep the default 74.
 
 ## Open

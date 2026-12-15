@@ -438,7 +438,7 @@ Every value except the two loudnesses is measured on the mono mix `(L + R)/2`. T
 | `pop_s` | 5 ms frames per second more than 10 dB above the median of the previous 100 frames; 50 ms (10 frames) refractory after each pop. |
 | `crest99` | 99th percentile of the 5 ms frame levels minus their median, in dB. |
 
-These are the definitions of the code behind the numbers of the stream diagnosis report (`docs/reports/stream-sound-diagnosis.md`, which arrives with Stream); where the report's prose summary differs, the code's definition is meant. The crack count also fires on broadband noise (16.82 per second on 20 s of uniform white noise at 48 kHz), so compare it only between renders of the same soundscape.
+These are the definitions of the code behind the numbers of the stream diagnosis report (`docs/reports/stream-sound-diagnosis.md`, which arrives with Stream); where the report's prose summary differs, the code's definition is meant. The crack count also fires on broadband noise (about 15–17 per second on 20 s of full-scale uniform white noise at 48 kHz, the higher figure with independent channels), so compare it only between renders of the same soundscape.
 
 **Automatic checks (run on every soundscape and preset)**
 
