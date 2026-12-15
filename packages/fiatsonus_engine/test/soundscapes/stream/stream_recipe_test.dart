@@ -16,7 +16,6 @@ const _functions = <String, _Fn>{
   'rushShift': StreamRecipe.rushShift,
   'walkDepth': StreamRecipe.walkDepth,
   'rushHighGain': StreamRecipe.rushHighGain,
-  'fizzRate': StreamRecipe.fizzRate,
   'plopGapScale': StreamRecipe.plopGapScale,
   'distanceLowPassHz': StreamRecipe.distanceLowPassHz,
   'reverbSend': StreamRecipe.reverbSend,
@@ -47,7 +46,7 @@ void main() {
     expect(StreamRecipe.gurgleRate(1), closeTo(120, 1e-3));
   });
 
-  test('rush level: half at flow 0 and size 0.4, +0.9 dB at flow 1 and '
+  test('rush level: half at flow 0 and size 0.4, +3 dB at flow 1 and '
       'size 1', () {
     expect(
       StreamRecipe.rushLevel(0, 0.4),
@@ -55,7 +54,7 @@ void main() {
     );
     expect(
       StreamRecipe.rushLevel(1, 1),
-      closeTo(StreamRecipe.rushGain * dbToGain(0.9), 1e-12),
+      closeTo(StreamRecipe.rushGain * dbToGain(3.0), 1e-12),
     );
   });
 
@@ -79,11 +78,6 @@ void main() {
     expect(StreamRecipe.rushShift(1), closeTo(0.7, 1e-12));
   });
 
-  test('fizz rate: 40 per s at flow 0, 150 at flow 1', () {
-    expect(StreamRecipe.fizzRate(0), closeTo(40, 1e-12));
-    expect(StreamRecipe.fizzRate(1), closeTo(150, 1e-12));
-  });
-
   test('rockiness mappings', () {
     expect(StreamRecipe.plopGapScale(0), closeTo(1, 1e-12));
     expect(StreamRecipe.plopGapScale(1), closeTo(1 / 3, 1e-12));
@@ -105,8 +99,8 @@ void main() {
   });
 
   test('spot mappings', () {
-    expect(StreamRecipe.spotCentreHz(0), closeTo(500, 1e-9));
-    expect(StreamRecipe.spotCentreHz(1), closeTo(2200, 1e-9));
+    expect(StreamRecipe.spotCentreHz(0), closeTo(600, 1e-9));
+    expect(StreamRecipe.spotCentreHz(1), closeTo(1800, 1e-9));
     expect(StreamRecipe.spotGain(2), closeTo(1, 1e-12));
     expect(StreamRecipe.spotGain(3), closeTo(1, 1e-12));
     expect(StreamRecipe.spotGain(6), closeTo(0.5, 1e-12));
@@ -138,7 +132,6 @@ void main() {
   test('grain voices fit the pool', () {
     expect(
       StreamRecipe.gurgleRate(1) * StreamRecipe.bubbleMaxSeconds +
-          StreamRecipe.fizzRate(1) * StreamRecipe.fizzMaxSeconds +
           StreamRecipe.plopVoicesMax,
       lessThanOrEqualTo(0.6 * kMaxVoices),
     );
@@ -168,13 +161,6 @@ void main() {
       ),
     );
     expect(StreamRecipe.plopVoicesMax, 2 * (2 + StreamRecipe.plopMaxFollowers));
-  });
-
-  test('fizz band-pass rings up inside the shortest grain', () {
-    expect(
-      StreamRecipe.fizzMaxQ / (math.pi * StreamRecipe.fizzMinHz),
-      lessThan(StreamRecipe.fizzMinSeconds * StreamRecipe.grainAttackMaxShare),
-    );
   });
 
   test('plop bubbles stay under the pitch cap', () {
@@ -221,10 +207,6 @@ void main() {
   test('per-grain levels fit the voice cap', () {
     expect(
       StreamRecipe.bubbleGain * StreamRecipe.bubbleLevelBoostMax,
-      lessThanOrEqualTo(4),
-    );
-    expect(
-      StreamRecipe.fizzGain * StreamRecipe.fizzMaxLevel,
       lessThanOrEqualTo(4),
     );
     expect(

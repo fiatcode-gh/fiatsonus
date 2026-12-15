@@ -15,7 +15,7 @@ import '../../support/spot_windows.dart';
 
 const _rates = [44100, 48000];
 
-const _grains = {StreamLayer.gurgle, StreamLayer.fizz, StreamLayer.plops};
+const _grains = {StreamLayer.gurgle, StreamLayer.plops};
 
 final _seed = Rng.mix(1, 100);
 final _banks = <int, NoiseBank>{};
@@ -264,22 +264,17 @@ int _plops300(int rate, Map<String, double> params) {
   return s.plopsStarted - before;
 }
 
-/// Block indices of every plop start and every fizz grain over 300 s.
-(List<int>, List<int>) _startBlocks(int rate) {
+/// Block indices of every plop start over 300 s.
+List<int> _startBlocks(int rate) {
   final s = _make(rate, solo: {});
   final plops = <int>[];
-  final fizz = <int>[];
   var p = 0;
-  var z = 0;
   _run(s, _blocks(rate, 300), (b) {
     for (; p < s.plopsStarted; p++) {
       plops.add(b);
     }
-    for (; z < s.grainsDrawn(StreamLayer.fizz); z++) {
-      fizz.add(b);
-    }
   });
-  return (plops, fizz);
+  return plops;
 }
 
 void main() {
@@ -441,14 +436,6 @@ void main() {
         expect(counts.toSet(), containsAll([2, 4]));
       });
 
-      for (final flow in [0.0, 1.0]) {
-        test('fizz rate at flow $flow', () {
-          final n = _drawn300(rate, StreamLayer.fizz, {'flow': flow});
-          final expected = 300 * StreamRecipe.fizzRate(flow);
-          expect(n, closeTo(expected, 0.08 * expected));
-        });
-      }
-
       test('size 1 lowers the gurgle and the rush', () {
         double zcr(double size) {
           final (l, _) = _render(
@@ -536,22 +523,15 @@ void main() {
     });
   }
 
-  test('plop and fizz start times agree at 44100 and 48000 Hz over 5 '
-      'minutes', () {
-    final (pa, fa) = _startBlocks(44100);
-    final (pb, fb) = _startBlocks(48000);
-    for (final (a, b, what) in [(pa, pb, 'plop'), (fa, fb, 'fizz')]) {
-      expect(a.length, b.length, reason: what);
-      expect(a.length, greaterThan(100), reason: what);
-      for (var i = 0; i < a.length; i++) {
-        final ta = a[i] * _block(44100);
-        final tb = b[i] * _block(48000);
-        expect(
-          (ta - tb).abs(),
-          lessThanOrEqualTo(_block(44100)),
-          reason: '$what $i',
-        );
-      }
+  test('plop start times agree at 44100 and 48000 Hz over 5 minutes', () {
+    final a = _startBlocks(44100);
+    final b = _startBlocks(48000);
+    expect(a.length, b.length);
+    expect(a.length, greaterThan(100));
+    for (var i = 0; i < a.length; i++) {
+      final ta = a[i] * _block(44100);
+      final tb = b[i] * _block(48000);
+      expect((ta - tb).abs(), lessThanOrEqualTo(_block(44100)), reason: '$i');
     }
   });
 
@@ -581,11 +561,7 @@ void main() {
     ]) {
       for (var i = 0; i < n; i++) {
         final spread = measureSpot(
-          // Plops join once task 14 trims plopGain (PLAN amendment).
-          StreamSoundscape(
-            solo: {StreamLayer.gurgle, StreamLayer.fizz},
-            spot: i,
-          ),
+          StreamSoundscape(solo: _grains, spot: i),
           48000,
           params: params,
         ).spread;

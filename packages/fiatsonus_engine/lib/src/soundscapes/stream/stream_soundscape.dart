@@ -9,7 +9,6 @@ import '../../primitives/biquad.dart';
 import '../../primitives/block_ops.dart';
 import '../../primitives/dsp_math.dart';
 import '../../primitives/event_scheduler.dart';
-import '../../primitives/grain_cloud.dart';
 import '../../primitives/modulator.dart';
 import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
@@ -23,12 +22,12 @@ import 'stream_recipe.dart';
 import 'stream_spots.dart';
 
 /// The sound layers of the stream.
-enum StreamLayer { rush, gurgle, fizz, plops }
+enum StreamLayer { rush, gurgle, plops }
 
 /// A gurgle of sine bubbles emitted at a few fixed spots, each with its own
 /// walking rate and pitch runs, plus plops (a low slap followed by a few
-/// rising bubbles) and a fizz of short noise grains, over a rush of three
-/// fluttering noise bands, behind one distance low-pass and one reverb.
+/// rising bubbles), over a rush of three fluttering noise bands, behind one
+/// distance low-pass and one reverb.
 /// Every recipe number lives in [StreamRecipe].
 final class StreamSoundscape implements Soundscape {
   /// Bubbles one plop can have pending: the first and every follower.
@@ -36,7 +35,6 @@ final class StreamSoundscape implements Soundscape {
 
   final bool _rushOn;
   final bool _gurgleOn;
-  final bool _fizzOn;
   final bool _plopsOn;
 
   /// The only spot whose grains sound; -1 = every spot.
@@ -53,9 +51,6 @@ final class StreamSoundscape implements Soundscape {
   final FlutterBand _rushHigh = _rushBand();
 
   int _sampleRate = 48000;
-
-  GrainCloud _fizzCloud = GrainCloud(Rng(0));
-  Rng _fizzRng = Rng(0);
 
   EventScheduler _plopTimer = _plopScheduler(Rng(0));
   Rng _plopRng = Rng(0);
@@ -102,7 +97,6 @@ final class StreamSoundscape implements Soundscape {
 
   // Flow-derived values.
   double _gurgleRate = 0.0;
-  double _fizzRate = 0.0;
 
   // Flow- and size-derived values.
   double _rushLevel = 0.0;
@@ -131,7 +125,6 @@ final class StreamSoundscape implements Soundscape {
   StreamSoundscape({Set<StreamLayer>? solo, int? spot})
     : _rushOn = solo == null || solo.contains(StreamLayer.rush),
       _gurgleOn = solo == null || solo.contains(StreamLayer.gurgle),
-      _fizzOn = solo == null || solo.contains(StreamLayer.fizz),
       _plopsOn = solo == null || solo.contains(StreamLayer.plops),
       _spot = spot ?? -1;
 
@@ -209,8 +202,6 @@ final class StreamSoundscape implements Soundscape {
     );
     _plopTimer = _plopScheduler(Rng(Rng.mix(seed, 5)))..prepare(sampleRate);
     _plopRng = Rng(Rng.mix(seed, 6));
-    _fizzCloud = GrainCloud(Rng(Rng.mix(seed, 7)))..prepare(sampleRate);
-    _fizzRng = Rng(Rng.mix(seed, 8));
 
     _distanceLp.prepare(sampleRate);
     _reverb.prepare(sampleRate);
@@ -239,7 +230,6 @@ final class StreamSoundscape implements Soundscape {
     if (flowChanged) {
       _f = f;
       _gurgleRate = StreamRecipe.gurgleRate(f);
-      _fizzRate = StreamRecipe.fizzRate(f);
     }
     if (sizeChanged) {
       _s = s;
@@ -283,7 +273,6 @@ final class StreamSoundscape implements Soundscape {
     _renderRush(frames);
     _spawnGurgle(frames);
     _spawnPlops(frames);
-    _spawnFizz(frames);
     _pool.render(busL, busR, frames);
 
     _distanceLp.processStereo(busL, busR, frames);
@@ -536,51 +525,6 @@ final class StreamSoundscape implements Soundscape {
       _pendingLevel[j] = _pendingLevel[due + j];
     }
     _pendingCount = left;
-  }
-
-  /// Schedules this block's fizz grains.
-  void _spawnFizz(int frames) {
-    final rng = _fizzRng;
-    final white = _noise.white;
-    final cloud = _fizzCloud..rate = _fizzRate;
-    for (
-      var offset = cloud.nextStart(frames);
-      offset >= 0;
-      offset = cloud.nextStart(frames)
-    ) {
-      final spot = _spots.pick(rng.nextDouble());
-      final freqR = rng.nextDouble();
-      final q = rng.range(StreamRecipe.fizzMinQ, StreamRecipe.fizzMaxQ);
-      final length = rng.range(
-        StreamRecipe.fizzMinSeconds,
-        StreamRecipe.fizzMaxSeconds,
-      );
-      final level = rng.range(
-        StreamRecipe.fizzMinLevel,
-        StreamRecipe.fizzMaxLevel,
-      );
-      final channel = rng.nextU32() & 1;
-      final position = rng.nextU32() % white.length;
-      _drawn[StreamLayer.fizz.index]++;
-      if (!(_fizzOn && _passes(spot))) continue;
-      final attack = math.min(
-        StreamRecipe.fizzAttackSeconds,
-        length * StreamRecipe.grainAttackMaxShare,
-      );
-      _pool.spawn(
-        white,
-        channel,
-        position,
-        BiquadType.bandPass,
-        StreamRecipe.fizzMinHz * powD(StreamRecipe.fizzSpan, freqR),
-        q,
-        attack,
-        length - attack,
-        level * StreamRecipe.fizzGain * _spots.gain(spot),
-        _spots.pan(spot),
-        offset,
-      );
-    }
   }
 
   @override

@@ -21,11 +21,10 @@ abstract final class StreamRecipe {
 
   // Tunable constants: set by measurement, then only by the listening loop.
   static const double bubbleGain = 0.260;
-  static const double rushGain = 0.226;
-  static const double fizzGain = 1.0;
-  static const double plopGain = 1.0;
+  static const double rushGain = 0.140;
+  static const double plopGain = 0.378;
   static const double wetGain = 0.5;
-  static const double outputTrim = 1.61;
+  static const double outputTrim = 2.40;
 
   // Gurgle: sine bubbles emitted per spot.
 
@@ -34,11 +33,11 @@ abstract final class StreamRecipe {
   static const double gurgleRateSpan = 105;
 
   /// Spot centre: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^pitch`.
-  static const double bubbleMinHz = 500;
-  static const double bubbleMaxHz = 2200;
+  static const double bubbleMinHz = 600;
+  static const double bubbleMaxHz = 1800;
 
   /// Highest frequency a sine bubble may reach (where it has decayed 20 dB).
-  static const double pitchCapHz = 3000;
+  static const double pitchCapHz = 2400;
 
   /// A pitch run moves within `1 / pitchRunRatio..pitchRunRatio` of the
   /// spot's centre.
@@ -73,19 +72,6 @@ abstract final class StreamRecipe {
 
   /// Grain attacks are capped at this share of the grain length.
   static const double grainAttackMaxShare = 1 / 3;
-
-  // Fizz: short band-passed white-noise grains.
-
-  /// Fizz band-pass centre: `fizzMinHz × fizzSpan^r` (2–5 kHz).
-  static const double fizzMinHz = 2000;
-  static const double fizzSpan = 2.5;
-  static const double fizzMinQ = 3;
-  static const double fizzMaxQ = 6;
-  static const double fizzMinSeconds = 0.006;
-  static const double fizzMaxSeconds = 0.018;
-  static const double fizzAttackSeconds = 0.002;
-  static const double fizzMinLevel = 0.5;
-  static const double fizzMaxLevel = 1.0;
 
   // Plops: a low slap followed by a few rising bubbles.
 
@@ -163,12 +149,10 @@ abstract final class StreamRecipe {
   static const double _rushShiftBase = 1.3;
   static const double _rushShiftEnd = 0.7;
   static const double _rushLevelBase = 0.5;
-  static const double _rushSizeDb = 1.5;
+  static const double _rushSizeDb = 5;
   static const double _rushPivot = 0.4;
   static const double _rushHighBase = 0.5;
   static const double _rushHighDb = 3;
-  static const double _fizzRateBase = 40;
-  static const double _fizzRateSpan = 110;
   static const double _plopGapEnd = 1 / 3;
   static const double _distanceLowPassHz = 12000;
   static const double _distanceLowPassEndHz = 2500;
@@ -186,7 +170,7 @@ abstract final class StreamRecipe {
       gurgleMinRate + gurgleRateSpan * powD(_unit(f), _gurgleRateExponent);
 
   /// Level of the low and mid rush bands for flow [f] and size [s] (−6 dB
-  /// at flow 0; 1.5 dB per unit of size above or below 0.4).
+  /// at flow 0; 5 dB per unit of size above or below 0.4).
   static double rushLevel(double f, double s) =>
       rushGain *
       (_rushLevelBase + (1 - _rushLevelBase) * _unit(f)) *
@@ -214,9 +198,6 @@ abstract final class StreamRecipe {
   /// [spotCentreCapHz].
   static double gurgleCentreHz(double pitch, double s) =>
       math.min(spotCentreHz(pitch) * sizeShift(s), spotCentreCapHz);
-
-  /// Fizz grains per second for flow [f].
-  static double fizzRate(double f) => _fizzRateBase + _fizzRateSpan * _unit(f);
 
   /// Factor on every plop gap for rockiness [k].
   static double plopGapScale(double k) => powD(_plopGapEnd, _unit(k));
