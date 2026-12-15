@@ -1,8 +1,6 @@
-import 'dart:math' as math;
-
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
-import '../../primitives/envelope.dart';
+import '../common/bubble.dart';
 import 'wave_sets.dart';
 
 /// Every number of the ocean recipe (PLAN D2) and its param mappings. The
@@ -243,17 +241,13 @@ abstract final class OceanRecipe {
 
   /// Damping per second of a bubble at [hz] (van den Doel 2005, for a bubble
   /// of radius 3/[hz] m), times [bubbleDampingScale].
-  static double bubbleDamping(double hz) {
-    final h = clampD(hz, 20, 20000);
-    return bubbleDampingScale * (0.0433 * h + 0.001386 * h * math.sqrt(h));
-  }
+  static double bubbleDamping(double hz) =>
+      bubbleDampingScale * Bubble.damping(hz);
 
   /// Length of a bubble at [hz]: the time its decay takes to reach the
   /// envelope floor (−80 dB), capped at [bubbleMaxSeconds].
-  static double bubbleSeconds(double hz) => math.min(
-    math.log(1 / Envelope.floor) / bubbleDamping(hz),
-    bubbleMaxSeconds,
-  );
+  static double bubbleSeconds(double hz) =>
+      Bubble.seconds(hz, bubbleDampingScale, bubbleMaxSeconds);
 
   /// Pebble grains per second at full wash drive, for beach [b]; 0 when
   /// [b] is 0.
