@@ -166,11 +166,11 @@ void main() {
       // 5 ms frames alternate 0.01 and 0.03 peak (9.5 dB apart), so every
       // window of 100 holds 50 of each and its upper median is the louder
       // level. Probes replace a louder frame every 100: 0.1 (10.5 dB above
-      // the upper median) pops, 0.05 (4.4 dB above it, 14 dB above the
-      // lower one) does not.
+      // the upper median) pops, 0.09 (9.5 dB above it, 19 dB above the
+      // lower one) does not, so the threshold is pinned from both sides.
       final mono = _framedSine(2000, 240, (k) {
         if (k >= 151 && (k - 151) % 100 == 0) {
-          return (k - 151) % 200 == 0 ? 0.1 : 0.05;
+          return (k - 151) % 200 == 0 ? 0.1 : 0.09;
         }
         return k.isEven ? 0.01 : 0.03;
       });
