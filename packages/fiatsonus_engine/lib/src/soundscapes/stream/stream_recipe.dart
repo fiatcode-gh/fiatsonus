@@ -3,10 +3,8 @@ import 'dart:math' as math;
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
 
-/// Every number of the stream recipe (PLAN K3; the splashes still PLAN D7
-/// of the superseded plan until task 13) and its param
-/// mappings. The design doc's stream tables state the same values; change
-/// both together.
+/// Every number of the stream recipe (PLAN K3) and its param mappings. The
+/// design doc's stream tables state the same values; change both together.
 abstract final class StreamRecipe {
   /// The user controls, in index order.
   static const List<ParamSpec> params = [
@@ -24,7 +22,8 @@ abstract final class StreamRecipe {
   // Tunable constants: set by measurement, then only by the listening loop.
   static const double bubbleGain = 0.260;
   static const double rushGain = 0.226;
-  static const double splashGain = 3.77;
+  static const double fizzGain = 1.0;
+  static const double plopGain = 1.0;
   static const double wetGain = 0.5;
   static const double outputTrim = 1.61;
 
@@ -75,19 +74,68 @@ abstract final class StreamRecipe {
   /// Grain attacks are capped at this share of the grain length.
   static const double grainAttackMaxShare = 1 / 3;
 
-  // Splashes.
+  // Fizz: short band-passed white-noise grains.
 
-  /// Splash band-pass centre: `splashBaseHz × splashSpanFactor^r`.
-  static const double splashBaseHz = 1000;
-  static const double splashSpanFactor = 6;
-  static const double splashMinQ = 0.7;
-  static const double splashMaxQ = 1.5;
-  static const double splashMinSeconds = 0.02;
-  static const double splashMaxSeconds = 0.08;
-  static const double splashMinAttack = 0.0015;
-  static const double splashMaxAttack = 0.002;
-  static const double splashMinLevel = 0.5;
-  static const double splashMaxLevel = 1.0;
+  /// Fizz band-pass centre: `fizzMinHz × fizzSpan^r` (2–5 kHz).
+  static const double fizzMinHz = 2000;
+  static const double fizzSpan = 2.5;
+  static const double fizzMinQ = 3;
+  static const double fizzMaxQ = 6;
+  static const double fizzMinSeconds = 0.006;
+  static const double fizzMaxSeconds = 0.018;
+  static const double fizzAttackSeconds = 0.002;
+  static const double fizzMinLevel = 0.5;
+  static const double fizzMaxLevel = 1.0;
+
+  // Plops: a low slap followed by a few rising bubbles.
+
+  /// Unscaled gap between plops; scaled by [plopGapScale].
+  static const double plopMinGapSeconds = 1;
+  static const double plopMaxGapSeconds = 5;
+
+  /// Slap band-pass centre: `plopSlapBaseHz × plopSlapSpan^r`.
+  static const double plopSlapBaseHz = 400;
+  static const double plopSlapSpan = 3;
+  static const double plopSlapMinQ = 0.7;
+  static const double plopSlapMaxQ = 1.0;
+  static const double plopSlapMinSeconds = 0.06;
+  static const double plopSlapMaxSeconds = 0.15;
+  static const double plopSlapMinAttack = 0.006;
+  static const double plopSlapMaxAttack = 0.010;
+  static const double plopMinLevel = 0.5;
+  static const double plopMaxLevel = 1.0;
+
+  /// The first bubble starts this long after the slap.
+  static const double plopFirstMinDelay = 0.015;
+  static const double plopFirstMaxDelay = 0.040;
+
+  /// Raw first-bubble pitch: `(plopBubbleBaseHz + plopBubbleSpanHz × r) ×
+  /// sizeShift(s)`.
+  static const double plopBubbleBaseHz = 400;
+  static const double plopBubbleSpanHz = 300;
+
+  /// First-bubble level relative to [plopGain].
+  static const double plopBubbleRatio = 0.4;
+
+  /// Rise factor ξ of every plop bubble.
+  static const double plopBubbleRise = 0.1;
+
+  /// Followers per plop: 1 to this many.
+  static const int plopMaxFollowers = 3;
+
+  /// Each follower starts this long after the previous bubble.
+  static const double plopFollowMinDelay = 0.025;
+  static const double plopFollowMaxDelay = 0.060;
+
+  /// Each follower's raw pitch is the previous one's times a step in
+  /// `plopStepMin..plopStepMax`, its level times [plopStepLevel].
+  static const double plopStepMin = 1.15;
+  static const double plopStepMax = 1.4;
+  static const double plopStepLevel = 0.6;
+
+  /// Voices plops can hold at once: two overlapping plops of a slap and
+  /// `1 + plopMaxFollowers` bubbles each.
+  static const int plopVoicesMax = 10;
 
   // Rush: three flutter bands, low and mid pink, high white.
 
@@ -119,8 +167,9 @@ abstract final class StreamRecipe {
   static const double _rushPivot = 0.4;
   static const double _rushHighBase = 0.5;
   static const double _rushHighDb = 3;
-  static const double _splashRateBase = 0.5;
-  static const double _splashRateSpan = 2.5;
+  static const double _fizzRateBase = 40;
+  static const double _fizzRateSpan = 110;
+  static const double _plopGapEnd = 1 / 3;
   static const double _distanceLowPassHz = 12000;
   static const double _distanceLowPassEndHz = 2500;
   static const double _reverbSendBase = 0.1;
@@ -166,9 +215,16 @@ abstract final class StreamRecipe {
   static double gurgleCentreHz(double pitch, double s) =>
       math.min(spotCentreHz(pitch) * sizeShift(s), spotCentreCapHz);
 
-  /// Splashes per second for rockiness [k].
-  static double splashRate(double k) =>
-      _splashRateBase + _splashRateSpan * _unit(k);
+  /// Fizz grains per second for flow [f].
+  static double fizzRate(double f) => _fizzRateBase + _fizzRateSpan * _unit(f);
+
+  /// Factor on every plop gap for rockiness [k].
+  static double plopGapScale(double k) => powD(_plopGapEnd, _unit(k));
+
+  /// [hz] lowered, if needed, so a bubble rising with factor [xi] reaches at
+  /// most [pitchCapHz] once it has decayed 20 dB.
+  static double capPitch(double hz, double xi) =>
+      math.min(hz, pitchCapHz / (1 + math.ln10 * xi));
 
   /// Depth of each spot's rate walk for rockiness [k].
   static double walkDepth(double k) =>

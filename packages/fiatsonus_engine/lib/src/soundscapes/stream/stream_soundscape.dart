@@ -8,6 +8,7 @@ import '../../core/soundscape.dart';
 import '../../primitives/biquad.dart';
 import '../../primitives/block_ops.dart';
 import '../../primitives/dsp_math.dart';
+import '../../primitives/event_scheduler.dart';
 import '../../primitives/grain_cloud.dart';
 import '../../primitives/modulator.dart';
 import '../../primitives/noise_table.dart';
@@ -22,16 +23,21 @@ import 'stream_recipe.dart';
 import 'stream_spots.dart';
 
 /// The sound layers of the stream.
-enum StreamLayer { rush, gurgle, splashes }
+enum StreamLayer { rush, gurgle, fizz, plops }
 
 /// A gurgle of sine bubbles emitted at a few fixed spots, each with its own
-/// walking rate and pitch runs, plus splashes, over a rush of three
+/// walking rate and pitch runs, plus plops (a low slap followed by a few
+/// rising bubbles) and a fizz of short noise grains, over a rush of three
 /// fluttering noise bands, behind one distance low-pass and one reverb.
 /// Every recipe number lives in [StreamRecipe].
 final class StreamSoundscape implements Soundscape {
+  /// Bubbles one plop can have pending: the first and every follower.
+  static const int _pendingCapacity = 1 + StreamRecipe.plopMaxFollowers;
+
   final bool _rushOn;
   final bool _gurgleOn;
-  final bool _splashesOn;
+  final bool _fizzOn;
+  final bool _plopsOn;
 
   /// The only spot whose grains sound; -1 = every spot.
   final int _spot;
@@ -46,8 +52,24 @@ final class StreamSoundscape implements Soundscape {
   final FlutterBand _rushMid = _rushBand();
   final FlutterBand _rushHigh = _rushBand();
 
-  GrainCloud _splashCloud = GrainCloud(Rng(0));
-  Rng _splashRng = Rng(0);
+  int _sampleRate = 48000;
+
+  GrainCloud _fizzCloud = GrainCloud(Rng(0));
+  Rng _fizzRng = Rng(0);
+
+  EventScheduler _plopTimer = _plopScheduler(Rng(0));
+  Rng _plopRng = Rng(0);
+  int _plopsStarted = 0;
+
+  /// The current plop's bubbles still to start, in start order: frames from
+  /// the current block's start, pitch, level before the spot gain; all of
+  /// spot [_pendingSpot]. One plop's bubbles are all due before the next
+  /// plop starts (pinned by the recipe test), so one plop fills the lists.
+  final Int32List _pendingStart = Int32List(_pendingCapacity);
+  final Float64List _pendingPitch = Float64List(_pendingCapacity);
+  final Float64List _pendingLevel = Float64List(_pendingCapacity);
+  int _pendingCount = 0;
+  int _pendingSpot = 0;
 
   /// Per spot, built for [StreamSpots.maxCount] spots in [prepare]: the
   /// bubble timer, the bubble value generator, the rate walk and the pitch
@@ -80,15 +102,17 @@ final class StreamSoundscape implements Soundscape {
 
   // Flow-derived values.
   double _gurgleRate = 0.0;
+  double _fizzRate = 0.0;
 
   // Flow- and size-derived values.
   double _rushLevel = 0.0;
 
   // Size-derived values.
   double _rushShift = 0.0;
+  double _sizeShift = 0.0;
 
   // Rockiness-derived values.
-  double _splashRate = 0.0;
+  double _plopGapScale = 0.0;
   double _walkDepth = 0.0;
   double _rushHighGain = 0.0;
 
@@ -107,7 +131,8 @@ final class StreamSoundscape implements Soundscape {
   StreamSoundscape({Set<StreamLayer>? solo, int? spot})
     : _rushOn = solo == null || solo.contains(StreamLayer.rush),
       _gurgleOn = solo == null || solo.contains(StreamLayer.gurgle),
-      _splashesOn = solo == null || solo.contains(StreamLayer.splashes),
+      _fizzOn = solo == null || solo.contains(StreamLayer.fizz),
+      _plopsOn = solo == null || solo.contains(StreamLayer.plops),
       _spot = spot ?? -1;
 
   @override
@@ -122,6 +147,9 @@ final class StreamSoundscape implements Soundscape {
   /// Grains of [layer] drawn since [prepare], sounding or not; 0 for the
   /// rush.
   int grainsDrawn(StreamLayer layer) => _drawn[layer.index];
+
+  /// Plops started since [prepare], sounding or not.
+  int get plopsStarted => _plopsStarted;
 
   /// Grains stolen from the voice pool since construction.
   int get stolenVoices => _pool.stolenCount;
@@ -144,6 +172,7 @@ final class StreamSoundscape implements Soundscape {
   void prepare(int sampleRate, int seed, NoiseBank noise) {
     _params.prepare(sampleRate);
     _noise = noise;
+    _sampleRate = sampleRate;
 
     _spots.draw(Rng(Rng.mix(seed, 1)));
     _rushLow.prepare(sampleRate, Rng(Rng.mix(seed, 2)), noise.pink);
@@ -178,14 +207,18 @@ final class StreamSoundscape implements Soundscape {
       (_) => PitchRun(limit, StreamRecipe.gurgleFreeShare),
       growable: false,
     );
-    _splashCloud = GrainCloud(Rng(Rng.mix(seed, 7)))..prepare(sampleRate);
-    _splashRng = Rng(Rng.mix(seed, 8));
+    _plopTimer = _plopScheduler(Rng(Rng.mix(seed, 5)))..prepare(sampleRate);
+    _plopRng = Rng(Rng.mix(seed, 6));
+    _fizzCloud = GrainCloud(Rng(Rng.mix(seed, 7)))..prepare(sampleRate);
+    _fizzRng = Rng(Rng.mix(seed, 8));
 
     _distanceLp.prepare(sampleRate);
     _reverb.prepare(sampleRate);
     _pool.prepare(sampleRate);
 
     _drawn.fillRange(0, _drawn.length, 0);
+    _plopsStarted = 0;
+    _pendingCount = 0;
     _first = true;
   }
 
@@ -206,6 +239,7 @@ final class StreamSoundscape implements Soundscape {
     if (flowChanged) {
       _f = f;
       _gurgleRate = StreamRecipe.gurgleRate(f);
+      _fizzRate = StreamRecipe.fizzRate(f);
     }
     if (sizeChanged) {
       _s = s;
@@ -213,13 +247,14 @@ final class StreamSoundscape implements Soundscape {
         _centre[i] = StreamRecipe.gurgleCentreHz(_spots.pitch(i), s);
       }
       _rushShift = StreamRecipe.rushShift(s);
+      _sizeShift = StreamRecipe.sizeShift(s);
     }
     if (flowChanged || sizeChanged) {
       _rushLevel = StreamRecipe.rushLevel(f, s);
     }
     if (first || k != _k) {
       _k = k;
-      _splashRate = StreamRecipe.splashRate(k);
+      _plopGapScale = StreamRecipe.plopGapScale(k);
       _walkDepth = StreamRecipe.walkDepth(k);
       _rushHighGain = StreamRecipe.rushHighGain(k);
     }
@@ -247,7 +282,8 @@ final class StreamSoundscape implements Soundscape {
 
     _renderRush(frames);
     _spawnGurgle(frames);
-    _spawnSplashes(frames);
+    _spawnPlops(frames);
+    _spawnFizz(frames);
     _pool.render(busL, busR, frames);
 
     _distanceLp.processStereo(busL, busR, frames);
@@ -278,6 +314,13 @@ final class StreamSoundscape implements Soundscape {
     _prevSend = _send;
     _prevOutputGain = _outputGain;
   }
+
+  /// Builds the plop timer with the unscaled plop gaps.
+  static EventScheduler _plopScheduler(Rng rng) => EventScheduler(
+    rng,
+    minSeconds: StreamRecipe.plopMinGapSeconds,
+    maxSeconds: StreamRecipe.plopMaxGapSeconds,
+  );
 
   /// Builds one rush band with the rush walk rates.
   static FlutterBand _rushBand() => FlutterBand(
@@ -390,11 +433,116 @@ final class StreamSoundscape implements Soundscape {
     );
   }
 
-  /// Schedules this block's splashes.
-  void _spawnSplashes(int frames) {
-    final rng = _splashRng;
+  /// Starts this block's plops and spawns the plop bubbles falling due in
+  /// it. Every plop draws all its values at its start, followers beyond its
+  /// count included, whether or not it sounds.
+  void _spawnPlops(int frames) {
+    const plops = StreamLayer.plops;
+    final rng = _plopRng;
     final white = _noise.white;
-    final cloud = _splashCloud..rate = _splashRate;
+    final rate = _sampleRate;
+    final timer = _plopTimer..scale = _plopGapScale;
+    for (
+      var offset = timer.nextStart(frames);
+      offset >= 0;
+      offset = timer.nextStart(frames)
+    ) {
+      final spot = _spots.pick(rng.nextDouble());
+      final freqR = rng.nextDouble();
+      final q = rng.range(StreamRecipe.plopSlapMinQ, StreamRecipe.plopSlapMaxQ);
+      final length = rng.range(
+        StreamRecipe.plopSlapMinSeconds,
+        StreamRecipe.plopSlapMaxSeconds,
+      );
+      final attack = rng.range(
+        StreamRecipe.plopSlapMinAttack,
+        StreamRecipe.plopSlapMaxAttack,
+      );
+      final level = rng.range(
+        StreamRecipe.plopMinLevel,
+        StreamRecipe.plopMaxLevel,
+      );
+      final channel = rng.nextU32() & 1;
+      final position = rng.nextU32() % white.length;
+      var delay = rng.range(
+        StreamRecipe.plopFirstMinDelay,
+        StreamRecipe.plopFirstMaxDelay,
+      );
+      final firstPitchR = rng.nextDouble();
+      final followers = 1 + rng.nextU32() % StreamRecipe.plopMaxFollowers;
+
+      var raw =
+          (StreamRecipe.plopBubbleBaseHz +
+              StreamRecipe.plopBubbleSpanHz * firstPitchR) *
+          _sizeShift;
+      var bubbleLevel = StreamRecipe.plopGain * StreamRecipe.plopBubbleRatio;
+      _pendingSpot = spot;
+      _pendingCount = 1 + followers;
+      for (var j = 0; j < _pendingCapacity; j++) {
+        if (j > 0) {
+          delay += rng.range(
+            StreamRecipe.plopFollowMinDelay,
+            StreamRecipe.plopFollowMaxDelay,
+          );
+          raw *= rng.range(StreamRecipe.plopStepMin, StreamRecipe.plopStepMax);
+          bubbleLevel *= StreamRecipe.plopStepLevel;
+        }
+        _pendingStart[j] = offset + (delay * rate).floor();
+        _pendingPitch[j] = StreamRecipe.capPitch(
+          raw,
+          StreamRecipe.plopBubbleRise,
+        );
+        _pendingLevel[j] = bubbleLevel;
+      }
+
+      _plopsStarted++;
+      _drawn[plops.index]++;
+      if (!(_plopsOn && _passes(spot))) continue;
+      _pool.spawn(
+        white,
+        channel,
+        position,
+        BiquadType.bandPass,
+        StreamRecipe.plopSlapBaseHz * powD(StreamRecipe.plopSlapSpan, freqR),
+        q,
+        attack,
+        length - attack,
+        level * StreamRecipe.plopGain * _spots.gain(spot),
+        _spots.pan(spot),
+        offset,
+      );
+    }
+
+    final spot = _pendingSpot;
+    final audible = _plopsOn && _passes(spot);
+    var due = 0;
+    while (due < _pendingCount && _pendingStart[due] < frames) {
+      _drawn[plops.index]++;
+      if (audible) {
+        _spawnBubble(
+          _pendingPitch[due],
+          StreamRecipe.plopBubbleRise,
+          _pendingLevel[due] * _spots.gain(spot),
+          _spots.pan(spot),
+          _pendingStart[due],
+        );
+      }
+      due++;
+    }
+    final left = _pendingCount - due;
+    for (var j = 0; j < left; j++) {
+      _pendingStart[j] = _pendingStart[due + j] - frames;
+      _pendingPitch[j] = _pendingPitch[due + j];
+      _pendingLevel[j] = _pendingLevel[due + j];
+    }
+    _pendingCount = left;
+  }
+
+  /// Schedules this block's fizz grains.
+  void _spawnFizz(int frames) {
+    final rng = _fizzRng;
+    final white = _noise.white;
+    final cloud = _fizzCloud..rate = _fizzRate;
     for (
       var offset = cloud.nextStart(frames);
       offset >= 0;
@@ -402,33 +550,33 @@ final class StreamSoundscape implements Soundscape {
     ) {
       final spot = _spots.pick(rng.nextDouble());
       final freqR = rng.nextDouble();
-      final q = rng.range(StreamRecipe.splashMinQ, StreamRecipe.splashMaxQ);
+      final q = rng.range(StreamRecipe.fizzMinQ, StreamRecipe.fizzMaxQ);
       final length = rng.range(
-        StreamRecipe.splashMinSeconds,
-        StreamRecipe.splashMaxSeconds,
-      );
-      final attack = rng.range(
-        StreamRecipe.splashMinAttack,
-        StreamRecipe.splashMaxAttack,
+        StreamRecipe.fizzMinSeconds,
+        StreamRecipe.fizzMaxSeconds,
       );
       final level = rng.range(
-        StreamRecipe.splashMinLevel,
-        StreamRecipe.splashMaxLevel,
+        StreamRecipe.fizzMinLevel,
+        StreamRecipe.fizzMaxLevel,
       );
       final channel = rng.nextU32() & 1;
       final position = rng.nextU32() % white.length;
-      _drawn[StreamLayer.splashes.index]++;
-      if (!(_splashesOn && _passes(spot))) continue;
+      _drawn[StreamLayer.fizz.index]++;
+      if (!(_fizzOn && _passes(spot))) continue;
+      final attack = math.min(
+        StreamRecipe.fizzAttackSeconds,
+        length * StreamRecipe.grainAttackMaxShare,
+      );
       _pool.spawn(
         white,
         channel,
         position,
         BiquadType.bandPass,
-        StreamRecipe.splashBaseHz * powD(StreamRecipe.splashSpanFactor, freqR),
+        StreamRecipe.fizzMinHz * powD(StreamRecipe.fizzSpan, freqR),
         q,
         attack,
         length - attack,
-        StreamRecipe.splashGain * level * _spots.gain(spot),
+        level * StreamRecipe.fizzGain * _spots.gain(spot),
         _spots.pan(spot),
         offset,
       );
@@ -443,5 +591,6 @@ final class StreamSoundscape implements Soundscape {
     _distanceLp.reset();
     _reverb.reset();
     _pool.reset();
+    _pendingCount = 0;
   }
 }

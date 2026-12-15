@@ -15,7 +15,7 @@ import '../../support/spot_windows.dart';
 
 const _rates = [44100, 48000];
 
-const _grains = {StreamLayer.gurgle, StreamLayer.splashes};
+const _grains = {StreamLayer.gurgle, StreamLayer.fizz, StreamLayer.plops};
 
 final _seed = Rng.mix(1, 100);
 final _banks = <int, NoiseBank>{};
@@ -255,17 +255,31 @@ int _drawn300(int rate, StreamLayer layer, Map<String, double> params) {
   return s.grainsDrawn(layer) - before;
 }
 
-/// Block indices of every splash over 300 s.
-List<int> _splashBlocks(int rate) {
+/// Plops started over 300 s after 1 s of settling.
+int _plops300(int rate, Map<String, double> params) {
+  final s = _make(rate, solo: {}, params: params);
+  _run(s, _blocks(rate, 1));
+  final before = s.plopsStarted;
+  _run(s, _blocks(rate, 300));
+  return s.plopsStarted - before;
+}
+
+/// Block indices of every plop start and every fizz grain over 300 s.
+(List<int>, List<int>) _startBlocks(int rate) {
   final s = _make(rate, solo: {});
-  final splashes = <int>[];
+  final plops = <int>[];
+  final fizz = <int>[];
   var p = 0;
+  var z = 0;
   _run(s, _blocks(rate, 300), (b) {
-    for (; p < s.grainsDrawn(StreamLayer.splashes); p++) {
-      splashes.add(b);
+    for (; p < s.plopsStarted; p++) {
+      plops.add(b);
+    }
+    for (; z < s.grainsDrawn(StreamLayer.fizz); z++) {
+      fizz.add(b);
     }
   });
-  return splashes;
+  return (plops, fizz);
 }
 
 void main() {
@@ -379,11 +393,59 @@ void main() {
         });
       }
 
-      for (final rock in [0.0, 1.0]) {
-        test('splash rate at rockiness $rock', () {
-          final n = _drawn300(rate, StreamLayer.splashes, {'rockiness': rock});
-          final expected = 300 * StreamRecipe.splashRate(rock);
+      for (final (rock, expected) in [(0.0, 100.0), (1.0, 300.0)]) {
+        test('plop rate at rockiness $rock', () {
+          final n = _plops300(rate, {'rockiness': rock});
           expect(n, closeTo(expected, 0.15 * expected));
+        });
+      }
+
+      test('each plop sounds 2 to 4 bubbles within 0.25 s', () {
+        final s = _make(rate, solo: {}, params: {'rockiness': 1});
+        // A plop's last bubble falls due at most 0.22 s after it, the next
+        // plop at least 1/3 s after it: every plop draw from a plop's start
+        // block on belongs to that plop.
+        final counts = <int>[];
+        var startBlock = 0;
+        var started = s.plopsStarted;
+        var drawn = s.grainsDrawn(StreamLayer.plops);
+        _run(s, _blocks(rate, 300), (b) {
+          final n = s.plopsStarted;
+          if (n > started) {
+            expect(n - started, 1);
+            counts.add(-1); // the slap
+            startBlock = b;
+            started = n;
+          }
+          final d = s.grainsDrawn(StreamLayer.plops);
+          if (d > drawn) {
+            expect(counts, isNotEmpty);
+            expect(
+              (b - startBlock) * _block(rate),
+              lessThanOrEqualTo(0.25),
+              reason: 'block $b',
+            );
+            counts[counts.length - 1] += d - drawn;
+          }
+          drawn = d;
+        });
+        counts.removeLast();
+        expect(counts.length, greaterThan(200));
+        for (final c in counts) {
+          expect(c, inInclusiveRange(2, 4));
+        }
+        final histogram = {
+          for (final c in [2, 3, 4]) c: counts.where((x) => x == c).length,
+        };
+        print('$rate Hz bubbles per plop: $histogram');
+        expect(counts.toSet(), containsAll([2, 4]));
+      });
+
+      for (final flow in [0.0, 1.0]) {
+        test('fizz rate at flow $flow', () {
+          final n = _drawn300(rate, StreamLayer.fizz, {'flow': flow});
+          final expected = 300 * StreamRecipe.fizzRate(flow);
+          expect(n, closeTo(expected, 0.08 * expected));
         });
       }
 
@@ -474,15 +536,22 @@ void main() {
     });
   }
 
-  test('splash start times agree at 44100 and 48000 Hz over 5 minutes', () {
-    final a = _splashBlocks(44100);
-    final b = _splashBlocks(48000);
-    expect(a.length, b.length);
-    expect(a.length, greaterThan(100));
-    for (var i = 0; i < a.length; i++) {
-      final ta = a[i] * _block(44100);
-      final tb = b[i] * _block(48000);
-      expect((ta - tb).abs(), lessThanOrEqualTo(_block(44100)), reason: '$i');
+  test('plop and fizz start times agree at 44100 and 48000 Hz over 5 '
+      'minutes', () {
+    final (pa, fa) = _startBlocks(44100);
+    final (pb, fb) = _startBlocks(48000);
+    for (final (a, b, what) in [(pa, pb, 'plop'), (fa, fb, 'fizz')]) {
+      expect(a.length, b.length, reason: what);
+      expect(a.length, greaterThan(100), reason: what);
+      for (var i = 0; i < a.length; i++) {
+        final ta = a[i] * _block(44100);
+        final tb = b[i] * _block(48000);
+        expect(
+          (ta - tb).abs(),
+          lessThanOrEqualTo(_block(44100)),
+          reason: '$what $i',
+        );
+      }
     }
   });
 
@@ -512,7 +581,11 @@ void main() {
     ]) {
       for (var i = 0; i < n; i++) {
         final spread = measureSpot(
-          StreamSoundscape(solo: {StreamLayer.gurgle}, spot: i),
+          // Plops join once task 14 trims plopGain (PLAN amendment).
+          StreamSoundscape(
+            solo: {StreamLayer.gurgle, StreamLayer.fizz},
+            spot: i,
+          ),
           48000,
           params: params,
         ).spread;
