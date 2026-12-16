@@ -1,4 +1,5 @@
 import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean.dart';
+import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean_recipe.dart';
 import 'package:test/test.dart';
 
 import '../../checks/soundscape_checks.dart';
@@ -20,6 +21,9 @@ const _targets = <OceanLayer, double>{
   OceanLayer.pebble: 15,
 };
 
+/// Far surf LU under the waves solo (the F pick), within ± 3.
+const _farSurfUnder = 18.0;
+
 /// Pebbles are measured at Beach 1 (silent at the default 0).
 Map<String, double> _params(OceanLayer layer) =>
     layer == OceanLayer.pebble ? const {'beach': 1.0} : const {};
@@ -34,6 +38,9 @@ void main() {
       final p = _params(layer);
       under[layer] = (p.isEmpty ? waves : wavesBeach) - _lufs(layer, p);
     }
+    if (OceanRecipe.farSurfGain != 0.0) {
+      under[OceanLayer.farSurf] = waves - _lufs(OceanLayer.farSurf, const {});
+    }
   });
 
   for (final MapEntry(key: layer, value: target) in _targets.entries) {
@@ -42,4 +49,13 @@ void main() {
       expect(u, inInclusiveRange(target - 3, target + 3), reason: '$u LU');
     });
   }
+
+  test('farSurf sits $_farSurfUnder ± 3 LU under the waves', () {
+    final u = under[OceanLayer.farSurf]!;
+    expect(
+      u,
+      inInclusiveRange(_farSurfUnder - 3, _farSurfUnder + 3),
+      reason: '$u LU',
+    );
+  }, skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false);
 }

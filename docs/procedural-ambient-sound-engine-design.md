@@ -343,11 +343,11 @@ Every wave draws its own values: size = kind draw × (0.25 + 0.75·Wave size), t
 | Layer | Recipe |
 | --- | --- |
 | Swell bed | Brown stereo noise → low-pass 150 Hz. Constant: Swell gain 0.0268. |
-| Foam | Bubble grains (the sine bubble): a decaying sine, pitch f0 log-uniform 400–900 Hz, damping d = 0.7 × (0.0433·f0 + 0.001386·f0^1.5) per second (a real bubble of that pitch), length the time the decay takes to reach −80 dB, capped at 0.18 s, pitch rising linearly as f0·(1 + 0.15·d·t), attack 0.5 ms then exponential decay. 160 × D per second, level Foam gain 0.197 × 0.6–1.0 × D, pan −0.9 to +0.9, no filter. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
-| Pebble drag | Click grains from white noise during the wash: band-pass 800–2,000 Hz (800 × 2.5^r, log-uniform), Q 1.5–2.5, 5–12 ms (attack 2 ms, at most a third of the length, exponential decay), pebble rate × D per second, level Pebble gain 3.94 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
+| Foam | Bubble grains (the sine bubble): a decaying sine, pitch f0 log-uniform 400–900 Hz, damping d = 0.7 × (0.0433·f0 + 0.001386·f0^1.5) per second (a real bubble of that pitch), length the time the decay takes to reach −80 dB, capped at 0.18 s, pitch rising linearly as f0·(1 + 0.15·d·t), attack 0.5 ms then exponential decay. 160 × D per second, level Foam gain 0.137 × 0.6–1.0 × D, pan −0.9 to +0.9, no filter. D = min(sum of the waves' foam drives, 1), so the foam fades with the wash. |
+| Pebble drag | Click grains from white noise during the wash: band-pass 800–2,000 Hz (800 × 2.5^r, log-uniform), Q 1.5–2.5, 5–12 ms (attack 2 ms, at most a third of the length, exponential decay), pebble rate × D per second, level Pebble gain 3.48 × Beach × 0.5–1.0 × D, pan −0.9 to +0.9. Pebble beach instead of sand. |
 | Wind | The forest Leaves recipe without the rustle grains: white stereo noise → band-pass 500·(1 + 0.4·walk) Hz, Q 1.4 → level Wind gain 0.36 × Wind on a random walk (depth 95%, 0.015–0.06 Hz). Off at Wind 0. |
 | Distance stage | Whole mix → low-pass (Distance) → shared reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. Foam and pebble render into one grain bus that takes a further distance gain before it joins the mix. |
-| Output | Output trim 4.86 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1: −20.11 at 48 kHz, −19.99 at 44.1 kHz). |
+| Output | Output trim 5.13 × the distance level, ramped per sample. No width control. The trim sets about −20 LUFS at default params (seed 1: −20.11 at 48 kHz, −19.99 at 44.1 kHz). |
 
 Voice budget: 3 wave slots with 2 filters each (the wave low-pass and the thump low-pass), and one pool of 61 grain voices (64 − 3) shared by foam and pebble, so the active voices never exceed 64. Bubble voices play a sine and use no filter; pebble voices use one band-pass.
 

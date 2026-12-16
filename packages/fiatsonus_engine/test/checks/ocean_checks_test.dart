@@ -18,7 +18,7 @@ const _config = SoundscapeCheckConfig(
   levelSeconds: 600,
   // Kept at 0.49 while the fade-law check passes at both rates (the limiter
   // must stay linear, peak under 16000). The 55 s default render peaks at
-  // 12049 (44.1 kHz) and 12941 (48 kHz) at 0.49.
+  // 14835 (44.1 kHz) and 12906 (48 kHz) at 0.49.
   stressGain: 0.49,
   makeClickScape: oceanWithoutGrains,
 );
@@ -28,6 +28,11 @@ const _grainSweepParams = ['size', 'rhythm', 'distance', 'beach'];
 
 /// Held in every grain sweep and static render: pebble drag on.
 const _grainSweepBase = {'beach': 1.0};
+
+/// Held in the size-click negative with pebbles on: at Distance 1 the grain
+/// bus is quiet, so backwash pebbles firing at the click instant cannot mask
+/// the click (at Distance 0.3 they did: ratio 0.98 / 1.17).
+const _grainClickBase = {'beach': 1.0, 'distance': 1.0};
 
 /// Params of the bubble sweep check; pebbles are off, so beach is held.
 const _bubbleSweepParams = ['size', 'rhythm', 'distance'];
@@ -234,7 +239,7 @@ void main() {
           () => _ClickOnRise(oceanGrainsOnly(), 'size', 0.1),
           rate,
           'size',
-          _grainSweepBase,
+          _grainClickBase,
         );
         expect(
           ratio,

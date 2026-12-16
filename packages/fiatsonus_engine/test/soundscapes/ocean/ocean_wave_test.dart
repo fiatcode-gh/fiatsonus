@@ -334,6 +334,30 @@ void main() {
         );
       });
 
+      test('roughness walks move the break and the wash', () {
+        const offset = 37;
+        final bank = _bank(rate);
+        final w = _wave(rate, offset: offset);
+        final blocks = _blocksFor(w, offset);
+        final rough = _render(w, bank, blocks, pinkWalk: 1.0, whiteWalk: -1.0);
+        final plain = _render(_wave(rate, offset: offset), bank, blocks);
+        final build = ((offset + w.buildFrames) ~/ kBlockFrames) * kBlockFrames;
+        expect(
+          rough.$1.sublist(0, build),
+          orderedEquals(plain.$1.sublist(0, build)),
+        );
+        expect(
+          rough.$2.sublist(0, build),
+          orderedEquals(plain.$2.sublist(0, build)),
+        );
+        final peak = offset + w.buildFrames + w.riseFrames;
+        var moved = false;
+        for (var i = peak; i < rough.$1.length && !moved; i++) {
+          moved = rough.$1[i] != plain.$1[i] || rough.$2[i] != plain.$2[i];
+        }
+        expect(moved, isTrue);
+      }, skip: OceanRecipe.roughDepth == 0.0 ? 'roughDepth is neutral' : false);
+
       test('a wave alone is 0 before its offset and ends on its length', () {
         const offset = 100;
         final w = _wave(rate, offset: offset, build: 1.5, brk: 0.3, wash: 3);
@@ -359,10 +383,11 @@ void main() {
       test('foamDrive reads the end of the last rendered block', () {
         final w = _wave(rate, build: 1.5, brk: 0.3, wash: 3);
         final bank = _bank(rate);
-        final washStart = w.buildFrames + w.breakFrames;
-        _render(w, bank, washStart ~/ kBlockFrames - 1);
+        final inBuild = w.buildFrames ~/ kBlockFrames - 1;
+        _render(w, bank, inBuild);
         expect(w.foamDrive, 0.0);
-        _render(w, bank, 4);
+        final inWash = (w.buildFrames + w.breakFrames) ~/ kBlockFrames + 4;
+        _render(w, bank, inWash - inBuild);
         expect(w.foamDrive, greaterThan(0.0));
         expect(w.foamDrive, lessThanOrEqualTo(_size));
       });

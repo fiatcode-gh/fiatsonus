@@ -111,6 +111,13 @@ void main() {
     );
   });
 
+  test('pebble grains stay under the voice level cap', () {
+    expect(
+      OceanRecipe.pebbleGain * OceanRecipe.pebbleMaxLevel,
+      lessThanOrEqualTo(4.0),
+    );
+  });
+
   test('backwash bump: a raised cosine around backwashCentre', () {
     expect(OceanRecipe.backwashBump(0.68), closeTo(1.0, 1e-12));
     expect(OceanRecipe.backwashBump(0.57), closeTo(0.5, 1e-12));

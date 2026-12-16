@@ -336,6 +336,42 @@ void main() {
         expect(most, greaterThan(0));
       });
 
+      test(
+        'far surf is audible alone at every slider\'s ends',
+        () {
+          final ids = [for (final s in OceanRecipe.params) s.id];
+          for (final p in [
+            <String, double>{},
+            {for (final id in ids) id: 0.0},
+            {for (final id in ids) id: 1.0},
+          ]) {
+            final run = renderMaster(
+              Ocean(solo: {OceanLayer.farSurf}),
+              rate: rate,
+              seconds: 30,
+              params: p,
+            );
+            expect(run.lufs(5, 30), greaterThanOrEqualTo(-60), reason: '$p');
+          }
+          final o = _make(rate, solo: {OceanLayer.farSurf});
+          _render(o, _blocks(rate, 2));
+          expect(o.blocksRendered(OceanLayer.farSurf), greaterThan(0));
+        },
+        skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false,
+      );
+
+      test(
+        'isQuiet covers the far surf band',
+        () {
+          final o = _make(rate, solo: {OceanLayer.farSurf});
+          _render(o, _blocks(rate, 6));
+          expect(o.isQuiet, isFalse);
+          o.reset();
+          expect(o.isQuiet, isTrue);
+        },
+        skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false,
+      );
+
       test('foam bubbles sit below 2 kHz', () {
         final o = _make(rate, solo: {OceanLayer.foam}, params: {'distance': 0});
         final (l, _) = _render(o, _blocks(rate, 60));

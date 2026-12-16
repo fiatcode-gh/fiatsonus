@@ -27,11 +27,11 @@ abstract final class OceanRecipe {
   static const double waveGain = 1.0;
   static const double thumpGain = 0.4;
   static const double swellGain = 0.0268;
-  static const double foamGain = 0.197;
-  static const double pebbleGain = 3.94;
+  static const double foamGain = 0.137;
+  static const double pebbleGain = 3.48;
   static const double windGain = 0.36;
   static const double wetGain = 0.5;
-  static const double outputTrim = 4.86;
+  static const double outputTrim = 5.13;
 
   // Timing.
   static const double firstGapMinSeconds = 0.5;
@@ -75,7 +75,7 @@ abstract final class OceanRecipe {
   static const double breakRiseSeconds = 0.12;
 
   /// Share of waves that spill: slower rise, duller break, no thump.
-  static const double spillShare = 0.0;
+  static const double spillShare = 0.35;
 
   /// Factor on [breakRiseSeconds] for a spilling wave.
   static const double spillRiseFactor = 3;
@@ -109,13 +109,13 @@ abstract final class OceanRecipe {
   static const double surfPink = 0.5;
 
   /// Pink-noise amount at the wash end; the wash moves from [surfPink] to it.
-  static const double washPinkEnd = 0.5;
+  static const double washPinkEnd = 0.25;
 
   /// Exponent of the wash level `(1 − x)^washCurve`.
   static const double washCurve = 1.6;
 
   /// Height of the backwash bump added to the wash level.
-  static const double backwashLevel = 0.0;
+  static const double backwashLevel = 0.25;
 
   /// Wash progress at the backwash peak.
   static const double backwashCentre = 0.68;
@@ -125,7 +125,7 @@ abstract final class OceanRecipe {
 
   /// Depth of the pink and white roughness walks; 0 in the build, full at
   /// the break peak, fading over the wash.
-  static const double roughDepth = 0.0;
+  static const double roughDepth = 0.15;
 
   // Roughness walk rates.
   static const double roughMinHz = 5;
@@ -141,7 +141,7 @@ abstract final class OceanRecipe {
   static const double thumpMinDraw = 0.8;
 
   // Far surf: an always-on pink band behind the waves.
-  static const double farSurfGain = 0.0;
+  static const double farSurfGain = 0.0193;
   static const double farSurfHz = 600;
   static const double farSurfQ = 0.5;
   static const double farSurfSlowMinHz = 0.05;
@@ -158,7 +158,7 @@ abstract final class OceanRecipe {
   static const double foamMaxRate = 160;
 
   /// Foam drive in the break: `size × foamBreak × s`.
-  static const double foamBreak = 0.0;
+  static const double foamBreak = 1.0;
 
   /// Bubble frequency: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^r`.
   static const double bubbleMinHz = 400;
@@ -190,11 +190,11 @@ abstract final class OceanRecipe {
   static const double pebbleMaxLevel = 1.0;
 
   /// Weight of the uprush drive `size × (1 − x)²` in the pebble drive.
-  static const double pebbleUprushWeight = 1.0;
+  static const double pebbleUprushWeight = 0.3;
 
   /// Weight of the backwash drive `size × backwashBump(x)` in the pebble
   /// drive.
-  static const double pebbleBackwashWeight = 0.0;
+  static const double pebbleBackwashWeight = 1.0;
 
   /// Grain attacks are capped at this share of the grain length.
   static const double grainAttackMaxShare = 1 / 3;
