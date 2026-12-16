@@ -371,15 +371,15 @@ Balance targets at default params, relative to the waves alone (LUFS, seed 1, 48
 - [x] After 10 minutes, a listener cannot predict when the next wave will come.
 - [x] Each wave has an audible build, break, and wash.
 - [x] Foam fizz sounds like bubbles, not like radio static.
-- [ ] After the uprush the water audibly draws back, and it does not sound like a second wave.
-- [ ] The end of the wash is a thin hiss, not static.
-- [ ] No thunder; no boiling under the break.
-- [ ] Between waves there is a far sea, not silence and not a steady hiss.
+- [x] After the uprush the water audibly draws back, and it does not sound like a second wave.
+- [x] The end of the wash is a thin hiss, not static.
+- [x] No thunder; no boiling under the break.
+- [x] Between waves there is a far sea, not silence and not a steady hiss.
 
 **Done means**
 
-* [x] All automatic checks pass. The engine tests (626 passed), the 8-hour soak at both rates (4 of 4), the app tests (373 passed) and `DIGEST MATCH cases=28` ran at `7969e59`; `0ab065a` changes only this document and its doc test (see "Unit decisions: ocean (unit 4)").
-* [x] The soundscape's own acceptance list passes. The user signed it off on the vivo's phone speaker on 2026-12-01 at `0ab065a`: all three lines yes, the crossfade without click or level jump, and no thunder, static or harsh crackle (`.flow/evidence/0ab065a/listening/answers.txt`).
+* [x] All automatic checks pass. After the sound pass (ocean-sound): the engine tests (696 passed) and the app tests (373 passed) at `e0527f8`, whose follow-up `4c30bc4` changes only Ocean tests; Ocean's 8-hour soak at both rates (2 of 2) at `085018b`; `DIGEST MATCH cases=28`, and Ocean's 12 render hashes equal the `085018b` baseline (`.flow/checkpoints/4c30bc4.md`, `.flow/evidence/085018b/lock/`). Unit 4: 626 engine and 373 app tests, the soak 4 of 4, at `7969e59`.
+* [x] The soundscape's own acceptance list passes. The user signed off all seven lines on the vivo's phone speaker on 2026-12-16 at `4c30bc4`, with switching Waterfall → Ocean → Waterfall while playing without click or level jump. The 10-minute line and the switch were asked on the release build; lines 2–7 are the user's round 2 answers, given on the same sound byte for byte (`.flow/evidence/4c30bc4/listening/answers.txt`). The first three lines were first signed off on 2026-12-01 at `0ab065a` (`.flow/evidence/0ab065a/listening/answers.txt`).
 * [x] Its param mapping table in this document matches the code. `test/docs/ocean_doc_test.dart` compares the param names and defaults, the gains and the foam row with `OceanRecipe`.
 
 ## Rain (parked)

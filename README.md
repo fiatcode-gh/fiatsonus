@@ -70,6 +70,17 @@ the waterfall's output did not change (Ocean's 12 render hashes and the 28
 digests equal before and after). See
 [docs/decisions/sound-common.md](docs/decisions/sound-common.md).
 
+Sound quality pass, unit 4 (ocean-sound): Ocean's waves now draw back after
+the uprush, with the pebbles dragging in the backwash; the wash thins to a
+hiss, the foam bubbles start with the break, the surf churns, a far sea
+fills the gaps between waves, and about a third of the waves spill gently
+instead of plunging. The user picked every change by ear on the phone
+speaker and signed Ocean off there on 2026-12-16. Params, timing and the
+waterfall did not change. Measured on the vivo: Ocean's engine render takes
+15.33 % of real time over 10 minutes with the screen off (limit 20 %), zero
+underruns; two switches while playing, zero underruns. See
+[docs/decisions/ocean.md](docs/decisions/ocean.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
