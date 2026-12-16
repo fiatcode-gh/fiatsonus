@@ -39,15 +39,9 @@ abstract final class StreamRecipe {
   /// Highest frequency a sine bubble may reach (where it has decayed 20 dB).
   static const double pitchCapHz = 2400;
 
-  /// A pitch run moves within `1 / pitchRunRatio..pitchRunRatio` of the
+  /// A bubble's pitch lies within `1 / pitchRunRatio..pitchRunRatio` of the
   /// spot's centre.
   static const double pitchRunRatio = 1.15;
-
-  /// Share of bubbles whose pitch offset is drawn free of the run.
-  static const double gurgleFreeShare = 1.0;
-
-  /// Share of a mean gap that every gap between a spot's bubbles keeps.
-  static const double gurgleRegularity = 0;
 
   /// Spot rate walk depth at rockiness 0.4: `spotWalkDepth × (0.6 + k)`.
   static const double spotWalkDepth = 0.3;

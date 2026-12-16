@@ -9,6 +9,7 @@ import '../../primitives/biquad.dart';
 import '../../primitives/block_ops.dart';
 import '../../primitives/dsp_math.dart';
 import '../../primitives/event_scheduler.dart';
+import '../../primitives/grain_cloud.dart';
 import '../../primitives/modulator.dart';
 import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
@@ -16,18 +17,17 @@ import '../../primitives/rng.dart';
 import '../../primitives/voice_pool.dart';
 import '../common/bubble.dart';
 import '../common/flutter_band.dart';
-import 'pitch_run.dart';
-import 'spot_emitter.dart';
 import 'stream_recipe.dart';
 import 'stream_spots.dart';
 
 /// The sound layers of the stream.
 enum StreamLayer { rush, gurgle, plops }
 
-/// A gurgle of sine bubbles emitted at a few fixed spots, each with its own
-/// walking rate and pitch runs, plus plops (a low slap followed by a few
-/// rising bubbles), over a rush of three fluttering noise bands, behind one
-/// distance low-pass and one reverb.
+/// A gurgle of sine bubbles emitted at a few fixed spots, each a Poisson
+/// stream with its own walking rate and each bubble's pitch drawn on its
+/// own, plus plops (a low slap followed by a few rising bubbles), over a
+/// rush of three fluttering noise bands, behind one distance low-pass and
+/// one reverb.
 /// Every recipe number lives in [StreamRecipe].
 final class StreamSoundscape implements Soundscape {
   /// Bubbles one plop can have pending: the first and every follower.
@@ -67,12 +67,13 @@ final class StreamSoundscape implements Soundscape {
   int _pendingSpot = 0;
 
   /// Per spot, built for [StreamSpots.maxCount] spots in [prepare]: the
-  /// bubble timer, the bubble value generator, the rate walk and the pitch
-  /// run.
-  List<SpotEmitter> _emitters = const [];
+  /// bubble timer, the bubble value generator and the rate walk.
+  List<GrainCloud> _clouds = const [];
   List<Rng> _values = const [];
   List<Modulator> _walks = const [];
-  List<PitchRun> _runs = const [];
+
+  /// Largest pitch offset either way, `ln pitchRunRatio`.
+  static final double _pitchLimit = math.log(StreamRecipe.pitchRunRatio);
 
   /// Bubble centre of each spot for the current size.
   final Float64List _centre = Float64List(StreamSpots.maxCount);
@@ -172,12 +173,9 @@ final class StreamSoundscape implements Soundscape {
     _rushMid.prepare(sampleRate, Rng(Rng.mix(seed, 3)), noise.pink);
     _rushHigh.prepare(sampleRate, Rng(Rng.mix(seed, 4)), noise.white);
     const spots = StreamSpots.maxCount;
-    _emitters = List<SpotEmitter>.generate(
+    _clouds = List<GrainCloud>.generate(
       spots,
-      (s) => SpotEmitter(
-        Rng(Rng.mix(seed, 100 + s)),
-        regularity: StreamRecipe.gurgleRegularity,
-      )..prepare(sampleRate),
+      (s) => GrainCloud(Rng(Rng.mix(seed, 100 + s)))..prepare(sampleRate),
       growable: false,
     );
     _values = List<Rng>.generate(
@@ -192,12 +190,6 @@ final class StreamSoundscape implements Soundscape {
         minHz: StreamRecipe.spotWalkMinHz,
         maxHz: StreamRecipe.spotWalkMaxHz,
       )..prepare(sampleRate),
-      growable: false,
-    );
-    final limit = math.log(StreamRecipe.pitchRunRatio);
-    _runs = List<PitchRun>.generate(
-      spots,
-      (_) => PitchRun(limit, StreamRecipe.gurgleFreeShare),
       growable: false,
     );
     _plopTimer = _plopScheduler(Rng(Rng.mix(seed, 5)))..prepare(sampleRate);
@@ -354,29 +346,30 @@ final class StreamSoundscape implements Soundscape {
 
   /// Schedules this block's gurgle bubbles spot by spot, in index order:
   /// advances each spot's rate walk, sets its rate and drains its timer.
-  /// Every bubble draws all six values and steps the pitch run whether or
-  /// not it sounds.
+  /// Every bubble draws all six values whether or not it sounds.
   void _spawnGurgle(int frames) {
     const gurgle = StreamLayer.gurgle;
+    final limit = _pitchLimit;
     for (var i = 0; i < _spots.count; i++) {
       final walk = _walks[i].next();
-      final emitter = _emitters[i]
+      final cloud = _clouds[i]
         ..rate = _gurgleRate * _spots.share(i) * (1 + _walkDepth * walk);
       final rng = _values[i];
-      final run = _runs[i];
       final audible = _gurgleOn && _passes(i);
       for (
-        var offset = emitter.nextStart(frames);
+        var offset = cloud.nextStart(frames);
         offset >= 0;
-        offset = emitter.nextStart(frames)
+        offset = cloud.nextStart(frames)
       ) {
-        final modeR = rng.nextDouble();
+        // The first and third draws are unused; they stay so every seed
+        // keeps the bubbles it had when pitch runs could use them.
+        rng.nextDouble();
         final pitchR = rng.nextDouble();
-        final flipR = rng.nextDouble();
+        rng.nextDouble();
         final riseGateR = rng.nextDouble();
         final riseR = rng.nextDouble();
         final levelR = rng.nextDouble();
-        final x = run.next(modeR, pitchR, flipR);
+        final x = -limit + 2 * limit * pitchR;
         final xi = riseGateR < StreamRecipe.bubbleRiseGate
             ? 0.0
             : StreamRecipe.bubbleRiseMax * riseR;

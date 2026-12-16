@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 import '../../checks/soundscape_checks.dart';
 
-// Balance targets, PLAN K3/K5; changed only by the lock, task 16.
+// Balance targets, PLAN K3/K5: the locked picks.
 const rushUnderGurgle = 4.0;
 const plopsUnderGurgle = 15.0;
 

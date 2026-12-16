@@ -86,6 +86,22 @@ void main() {
     );
   });
 
+  test('gurgle and placement rows describe Poisson timing and free pitch '
+      'per bubble, with no pitch runs', () {
+    final gurgle = _row(layers, 'Gurgle');
+    final placement = _row(layers, 'Placement');
+    expect(gurgle, contains('Poisson'));
+    expect(gurgle, contains('−13 % to +15 %'));
+    expect(gurgle, contains('no pitch runs'));
+    expect(gurgle, isNot(contains("spot's pitch run")));
+    expect(placement, isNot(contains('pitch run')));
+    for (final row in [gurgle, placement]) {
+      expect(row, isNot(contains('free share')));
+      expect(row, isNot(contains('Regularity')));
+      expect(row, isNot(contains('as before')));
+    }
+  });
+
   test('acceptance list is the source four lines plus the three new ones', () {
     final acceptance = section.substring(section.indexOf('**Acceptance**'));
     final prefix = RegExp(r'^- \[[ x]\] ');
