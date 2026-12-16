@@ -29,6 +29,15 @@ const Map<String, List<(String, String)>> _signOff = {
       'Changing Height sounds like a bigger fall, not just louder bass.',
       '02-height-0.wav, 03-height-1.wav, 10-sweep-height.wav',
     ),
+    (
+      'The roar moves like falling water; it does not pump or flutter.',
+      '01-defaults.wav, 08-distance-0.wav',
+    ),
+    (
+      'No single bubble stands out; it does not sound like boiling.',
+      '01-defaults.wav, 03-height-1.wav, 08-distance-0.wav',
+    ),
+    ('No thunder or boom at Height 1.', '03-height-1.wav, 10-sweep-height.wav'),
   ],
   'ocean': [
     (

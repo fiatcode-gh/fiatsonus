@@ -153,7 +153,7 @@ Each rule below comes from a real bug or a bad sound found in the rain prototype
 
 **Sound-quality rules from the prototype**
 
-- **No pure sine sweeps for water.** A plain sine that sweeps up sounds like a bird chirp. A sine bubble with the damping of a real bubble may reach 2,400 Hz at its −20 dB point; picked by ear on the phone speaker (stream, sound-quality pass). Ocean foam uses such bubbles at 400–900 Hz with a small rise, chosen by listening (unit 4).
+- **No pure sine sweeps for water.** A plain sine that sweeps up sounds like a bird chirp. A sine bubble with the damping of a real bubble may reach 2,400 Hz at its −20 dB point; picked by ear on the phone speaker (stream, sound-quality pass). Ocean foam uses such bubbles at 400–900 Hz with a small rise, chosen by listening (unit 4); the waterfall's pool uses decaying sine bubbles at 300–1,200 Hz under the roar, chosen by listening (waterfall-sound).
 - **No resonant band-pass on impact sounds.** A resonant filter on a drop sounds like a tap on a tent or fabric.
 - **No instant, bright attacks for soft impacts.** Attack under 1 ms plus energy above 5 kHz sounds like glass. Use 1.5–2 ms attack and a top frequency of 1.5–3.5 kHz.
 - **Randomize every event, but inside a type.** Thunder only sounded varied once it had distinct types (distant rumble, close crack, rolling, multi-strike, echo) with random values inside each type. Pure randomness sounded "the same each time".
@@ -239,7 +239,10 @@ A waterfall is a thick, steady roar with a deep body and fine spray. It's the ea
 | Roar | Pink + white noise (70/30) → high-pass 80 Hz → low-pass 6–10 kHz (Height). Gain 1.0. Very slow random walk on level (depth 4% of base, 0.02–0.05 Hz). | Main layer. Very stable. |
 | Body | Brown noise → low-pass 250–120 Hz (Height). Gain 1.0 × body level. | The "weight" of falling water. Scales with height. |
 | Spray | White noise → high-pass 4 kHz. Gain 1.0 × Spray. Random walk on level (depth 15%, 0.1–0.4 Hz). | Gusts of mist. Off at Spray 0. |
-| Texture | Dense noise-burst grains from white noise: band-pass 800–4,000 Hz (log-uniform), Q 0.7–1.2, 5–30 ms (attack 1.5–2 ms, exponential decay), 100–400 per second, level 0.6–1.0, pan −0.9 to +0.9. Texture gain 1.4. | Stops the roar from sounding like static. Spread wide. |
+| Texture | Dense noise-burst grains from white noise: band-pass 800–4,000 Hz (log-uniform), Q 0.7–1.2, 5–30 ms (attack 1.5–2 ms, exponential decay), 100–400 per second, level 0.6–1.0, pan −0.9 to +0.9. Texture gain 1.4. Its rate follows a random walk (0.5–3 Hz, depth 0.5), so grains come in clumps. Pool of 35 voices. | Stops the roar from sounding like static. Spread wide. |
+| Motion | Three moving noise bands added over the roar: pink 500 Hz, pink 1,600 Hz and white 4,500 Hz, Q 1.0, relative gains 1.0 / 1.0 / 0.7. Motion gain 0.298. Gain rides a slow random walk (0.3–2 Hz, depth 0.6) and a fast one (4–12 Hz, depth 0.3). | Makes the roar move like falling water instead of a steady hiss. |
+| Weight | Pink noise → band-pass 380 Hz, Q 0.7. Weight gain 0.829 × weight level. Slow random walk on level (0.3–1 Hz, depth 0.2). | Low-mid mass that grows with Height. |
+| Pool | Decaying sine bubbles: pitch 300–1,200 Hz (log-uniform), damping of a real bubble, length to −80 dB capped at 0.12 s, rise up to 0.1 × damping × pitch per second, attack the whole number of half periods nearest 1 ms, level 0.6–1.0, pan −0.9 to +0.9, 30–70 per second (Height). Pool gain 0.263, fading with Distance like the texture. Own pool of 29 voices. | Water landing in the plunge pool, under the roar. |
 | Distance stage | Whole mix → low-pass (Distance) → reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. | One low-pass and one reverb for the soundscape. |
 | Output | Output trim 0.687 → width (mid/side). | The trim sets −20 LUFS at default params. |
 | Placement | Roar, body and spray use decorrelated left and right noise (independent channels) for width. Width control blends the whole output toward mono. | No moving sources. |
@@ -248,18 +251,21 @@ A waterfall is a thick, steady roar with a deep body and fine spray. It's the ea
 
 | Param | Default | Maps to |
 | --- | --- | --- |
-| Height | 0.5 | Body level 0.3 + 0.7·h. Body low-pass 250 − 130·h Hz. Roar low-pass 6,000 + 4,000·h Hz. Texture rate 100 + 300·h per second. |
+| Height | 0.5 | Body level 0.3 + 0.7·h. Body low-pass 250 − 130·h Hz. Roar low-pass 6,000 + 4,000·h Hz. Texture rate 100 + 300·h per second. Weight level 0.3 + 0.7·h. Pool rate 30 + 40·h per second. |
 | Spray | 0.4 | Spray level = s (linear). 0 switches the layer off. |
 | Width | 0.7 | Side signal × w: mono (0) to fully decorrelated (1). No loudness compensation. |
-| Distance | 0.4 | Low-pass 12,000 × 0.125^d Hz (12 kHz → 1.5 kHz). Reverb send 0.1 + 0.5·d. Level −12·d dB. Texture a further −12·d dB, so it fades out faster than the roar. |
+| Distance | 0.4 | Low-pass 12,000 × 0.125^d Hz (12 kHz → 1.5 kHz). Reverb send 0.1 + 0.5·d. Level −12·d dB. Texture a further −12·d dB, so it fades out faster than the roar. Pool a further −12·d dB, like the texture. |
 
-The doc's first texture level (about −30 dB under the roar per grain) measured about 47 dB under the roar as a layer and was inaudible; the gain above puts the texture about 14 LU under the roar at default params. Levels are tuned by listening and changed here and in the code together.
+The doc's first texture level (about −30 dB under the roar per grain) measured about 47 dB under the roar as a layer and was inaudible; the gain above puts the texture about 14 LU under the roar at default params. Balance at default params, LU under the roar alone (seed 1, 48 kHz, 10–120 s): motion 9.0, weight 8.0, pool 12.0; phone-weighted 8.4, 8.9, 11.7. Levels are tuned by listening and changed here and in the code together.
 
 **Acceptance**
 
 - [ ] At Distance 0, it does not sound like TV static or a fan.
 - [ ] At Distance 1, it sounds like a waterfall heard across a valley.
 - [ ] Changing Height sounds like a bigger fall, not just louder bass.
+- [ ] The roar moves like falling water; it does not pump or flutter.
+- [ ] No single bubble stands out; it does not sound like boiling.
+- [ ] No thunder or boom at Height 1.
 
 ## Soundscape: distant city / traffic
 

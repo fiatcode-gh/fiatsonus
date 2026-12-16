@@ -14,6 +14,11 @@ String _section() {
   return doc.substring(start, next < 0 ? doc.length : next);
 }
 
+/// [hz] as the doc writes it: a whole number with a thousands comma.
+String _hz(double hz) => hz
+    .toStringAsFixed(0)
+    .replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+
 List<String> _cells(String row) => [
   for (final c in row.trim().split('|').skip(1).toList()..removeLast())
     c.trim(),
@@ -59,6 +64,17 @@ void main() {
       row('Output'),
       contains('Output trim ${WaterfallRecipe.outputTrim}'),
     );
+    expect(
+      row('Motion'),
+      contains('Motion gain ${WaterfallRecipe.motionGain}'),
+    );
+    expect(
+      row('Weight'),
+      contains('Weight gain ${WaterfallRecipe.weightGain}'),
+    );
+    expect(row('Pool'), contains('Pool gain ${WaterfallRecipe.poolGain}'));
+    expect(row('Pool'), contains('300–${_hz(WaterfallRecipe.poolMaxHz)} Hz'));
+    expect(row('Texture'), contains('depth ${WaterfallRecipe.clumpDepth}'));
   });
 
   test('distance row states the texture distance fade', () {
@@ -68,7 +84,7 @@ void main() {
     expect(distance, contains('Texture a further \u2212$db·d dB'));
   });
 
-  test('acceptance list is unchanged from the source design doc', () {
+  test('acceptance list is the contract list word for word', () {
     final acceptance = section.substring(section.indexOf('**Acceptance**'));
     expect(
       [
@@ -79,6 +95,9 @@ void main() {
         '- [ ] At Distance 0, it does not sound like TV static or a fan.',
         '- [ ] At Distance 1, it sounds like a waterfall heard across a valley.',
         '- [ ] Changing Height sounds like a bigger fall, not just louder bass.',
+        '- [ ] The roar moves like falling water; it does not pump or flutter.',
+        '- [ ] No single bubble stands out; it does not sound like boiling.',
+        '- [ ] No thunder or boom at Height 1.',
       ],
     );
   });

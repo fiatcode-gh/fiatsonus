@@ -198,7 +198,7 @@ void main() {
 
     test('sign-off questions are the doc Acceptance list word for word', () {
       final questions = _docAcceptance('waterfall');
-      expect(questions, hasLength(3));
+      expect(questions, hasLength(6));
       for (final q in questions) {
         expect(readme, contains(q));
       }
