@@ -92,3 +92,5 @@ These 14 files are on the phone; no answers were recorded before the pause.
 - Even with a longer ring, a sine bubble at 250–775 Hz stays mostly below 500 Hz on a phone speaker; the round-1 numbers do not say whether it will read as running water or as a slower boil.
 - No layer models the continuous turbulent "rush" of a stream beyond the pink-noise bed; the bed is the only broadband body, and the contract keeps it at least 3 LU under the gurgle.
 - The noise bubble was dropped after one A/B at its doc settings; a longer-ringing noise bubble was not tried.
+
+Stream was rebuilt from this report; what was built, picked and measured is recorded in `docs/decisions/stream.md`.

@@ -214,13 +214,19 @@ Balance targets at default params, relative to the gurgle alone (LUFS, seed 1, 4
 
 **Acceptance**
 
-- [ ] No single bubble sounds like a bird or a whistle at any setting.
-- [ ] At Flow 0.1 you hear separate bubbles. At Flow 1.0 they blend into a busy flow.
-- [ ] Moving Size from 0 to 1 sounds like a brook turning into a river, not a pitch shift.
-- [ ] With headphones you can point to where the stream is loud and where it is quiet.
-- [ ] It does not sound like boiling water, a dripping tap, a metronome, static or a waterfall.
-- [ ] No cracks or snaps.
-- [ ] No audible repeat in the 10-minute file.
+- [x] No single bubble sounds like a bird or a whistle at any setting.
+- [x] At Flow 0.1 you hear separate bubbles. At Flow 1.0 they blend into a busy flow.
+- [x] Moving Size from 0 to 1 sounds like a brook turning into a river, not a pitch shift.
+- [x] With headphones you can point to where the stream is loud and where it is quiet.
+- [x] It does not sound like boiling water, a dripping tap, a metronome, static or a waterfall.
+- [x] No cracks or snaps.
+- [x] No audible repeat in the 10-minute file.
+
+**Done means**
+
+* [x] All automatic checks pass. The engine tests (837 passed at `a6ace19`, 827 at `5013b33` after the unused pitch-run and timer classes and their tests were deleted), the 8-hour soak (6 of 6), the app tests (375 passed), the bench gate, and `DIGEST MATCH cases=28` with Ocean's render hashes unchanged at every engine task through `5013b33`; `c8184d9` renames one constant and adds a seed-1 golden test, and the Stream and doc tests pass there (100) (see "Unit decisions: stream (unit 5)").
+* [x] The soundscape's own acceptance list passes. The user signed it off on the vivo on 2026-12-16 at `c8184d9`: all seven lines yes, on the phone speaker except the headphone line, and the crossfade to and from Stream without click or level jump (`.flow/evidence/c8184d9/listening/answers.txt`; lines 1–5 carry the round 2 answers of `.flow/evidence/6f78c2f/ab/round2/answers.txt`, because the locked code renders the accepted state byte for byte).
+* [x] Its param mapping table in this document matches the code. `test/docs/stream_doc_test.dart` compares the param names and defaults, the gains and the gurgle row with `StreamRecipe` and pins the seven acceptance lines; `test/tooling/listening_set_test.dart` checks the listening set's sign-off against them.
 
 ## Soundscape: waterfall
 
@@ -595,3 +601,19 @@ FLEAD sink=soloud ref_us=<n> jitter_us=<n> underruns=<n> starved_us=<n>      (on
 - `FlutterBand` advances both walks on every render call, also while silent, so it is rendered exactly once per engine block; a band at level 0 adds nothing.
 - `tool/metrics.dart` prints texture metrics and a phone-weighted loudness (BS.1770 after a 300 Hz high-pass, parent P8) as one `FMETRIC` line; definitions under "Texture metrics".
 - Before numbers for the coming passes, at defaults (seed 1, 48 kHz, 10–70 s): waterfall `lufs=-19.88 phone_lufs=-21.75 below500=0.682 above2k=0.127 gap=0.000 crack_s=0.00 pop_s=0.00 crest99=5.0`; Ocean `lufs=-19.59 phone_lufs=-20.72 below500=0.596 above2k=0.128 gap=0.003 crack_s=0.00 pop_s=0.15 crest99=16.6`. See `docs/decisions/sound-common.md`.
+
+## Unit decisions: stream (unit 5)
+
+- Stream is a brook in three layers on one 64-voice pool: a gurgle of sine bubbles emitted spot by spot, a rush of three `FlutterBand`s at least 3 LU under it, and plops (a band-pass slap, then one to three rising sine bubbles). No fizz: a 2–5 kHz fizz failed the crack gate at every planned level (9 and 12 LU under the gurgle) and was removed by measurement (contract amendment 2026-12-15). Since 2026-12-15 Stream is also unit 2 of the sound quality pass; the first recipe (`c15bba4`), heard as "boiling water with wood snapping", is diagnosed in `docs/reports/stream-sound-diagnosis.md`.
+- Spots: each fixed spot has its own Poisson bubble timer (`GrainCloud`) at its share of the Flow rate, moved by its own rate walk, and each bubble's pitch is drawn on its own within the spot's range. The user picked no pitch runs and no regularity by ear (pick U-A), so the run and timer classes built for the choice were deleted (plan amendment A7, contract item 1 amended 2026-12-16). Every bubble still draws its six random values in the old order and discards two, so every seed keeps its bubbles; a seed-1 golden test pins it.
+- Pitch cap: a spot's centre is capped at 1,635 Hz, which folds the ±ln 1.15 spread and the largest rise (ξ 0.12) into the 2,400 Hz cap at the −20 dB point, so the cap holds by construction and a capped spot keeps its spread; a per-bubble clip would turn a capped spot into one repeated pitch. Plop bubbles are lowered to 1,951 Hz by the same rule.
+- Window by measurement (plan amendment A2): with centres at 500–2,200 Hz the trimmed mix failed below500 (0.347), cracks (1.35 per second) and the rush at Size 0 (2.32 LU under) together, because a bubble's energy rises steeply as its pitch falls (a 500 Hz bubble carries about 14 × the energy of a 2 kHz one). The user chose centres 600–1,800 Hz, cap 2,400 Hz, a rush Size slope of 5 dB per unit and no fizz; the pitch ladder was redrawn inside the gates.
+- Bubble level spread 10 dB and spot walk depth 0.3, by measurement (plan amendment A1): the −18·√U dB law put most of a sparse spot's energy in a few loud bubbles, so 9 of 88 spots over 10 seeds (17 at Rockiness 1) spread more than 2 LU over five 30 s windows; at 10 dB and 0.3, none did. `bubbleGain` 0.260 kept the gurgle's loudness.
+- Picks by ear (task 15, vivo speaker, files normalised to −20 LUFS): round 1 picked pitch B (600–1,800 Hz, cap 2,400), runs A, rush B (4 LU under), plops B (15 LU under); round 2 accepted the combination with no nudge (`.flow/evidence/6f78c2f/ab/picks.txt`). Candidates were balanced by rule T (repeated gain steps, at most three, each to within 0.2 LU, because the plop solo is not linear in its gain) and screened against the automatic gates before they were offered. The lock proved the code renders the accepted state byte for byte before any trim.
+- Bubble attack (plan amendment A3): `spawnTone` starts every sine at phase 0, and a bubble with a linear attack then a decay keeps a mean of about (1/ω)·sin(ωTa)/(ωTa); with the 1 ms attack, low bubbles at Size 1 summed to a DC of 0.00125 at Flow 1 / Size 1 / Distance 0, over the 0.001 limit, and nothing downstream removes DC. The attack is now the whole number of half periods nearest 1 ms (at least one, at most a third of the length), which cancels that mean: worst corner 0.00028, seeds 1–10 0.00031, no CPU cost, every texture value within its tolerance. A 20 Hz DC filter on the bus (B20) or on the grains (G20) also fixed it, but changed the soundscape's structure and cost about 3.5 % and 5 % of the bench; whole periods moved the rush balance out of tolerance.
+- Checks: the generic checks at both rates, with Ocean's click split (the limit 12 judges Stream without its grains, the rush alone; the grains get the relative sweep check). The grain negative runs on the full mix at Distance 1, because on the grains alone sparse bubbles near silence mask the click (contract settled decision 2026-12-16; the click, detector and thresholds are unchanged). A spot check proves the spots fixed and distinct (five 30 s windows per spot: pan within 0.03, level within 2 LU, pan order, gaps and level span), with two negatives on real audio. The soak meters 60 s of each 600 s window.
+- Voices (DN1-B): the formula 120 × 0.15 + 10 = 28 ≤ 0.6 × 64; over 600 s no voice is stolen, and the largest active count, 39 with every slider at 1, is recorded.
+- CPU (parent P9): the vivo's `render_ratio_pct` over a 10-minute screen-off run must be at most 20.0 with zero underruns, else a stage-1 battery session decides. On the host the gate is `build/bench --min-factor 150`; the factor against the unit's start (`e3fd488`) is recorded only (0.680 at the lock).
+- App: the soundscape picker is one row that scrolls sideways (contract item 3 amended 2026-12-16), so every real soundscape's sliders, reset and Play fit 393 × 780 dp; with three chips the wrapped picker hid Ocean's reset under the bottom bar.
+- Measured: the full mix at defaults −20.05 LUFS at 48 kHz and −19.98 at 44.1 kHz, gap 0.021, energy below 500 Hz 0.267, 0.25 cracks per second; rush 3.976 and plops 14.953 LU under the gurgle; rush at least 3.48 LU under at Size 0, 0.4 and 1 at both rates; worst spot spread 1.87 LU; phone-weighted loudness Stream −20.16, waterfall −21.75, Ocean −20.72 (spread 1.59 LU, parent P8). The waterfall's 28 digests and Ocean's 12 render hashes match the `0d4e546` baselines.
+- Measured on the phone (vivo, Android 16, release `c8184d9`, campaign of 2026-12-16): `render_ratio_pct` 16.03 with zero underruns over a 10-minute screen-off run, so no battery session ran; two switches while playing with zero underruns; settings restart, notification stop, stop loop and timer with the screen off pass. See `docs/decisions/stream.md`.

@@ -63,6 +63,22 @@ target holds; a 10-minute screen-off run and two switches while playing
 with zero underruns. The waterfall's render digests are unchanged. See
 [docs/decisions/ocean.md](docs/decisions/ocean.md).
 
+Unit 5 (stream): the third soundscape, Stream, a brook: sine bubbles at 6
+to 10 fixed places, each with its own random pace and pitch range, over a
+soft fluttering rush, with now and then a plop of water over a rock; shaped
+by Flow, Size, Rockiness and Distance. It was rebuilt on the shared helpers
+after the first recipe sounded like boiling water. The user picked each
+layer by ear on the phone speaker (bubble centres 600–1800 Hz under a
+2,400 Hz pitch cap, no pitch runs, the rush 4 LU and the plops 15 LU under
+the bubbles) and signed Stream off there and on headphones. The soundscape
+picker is now one row that scrolls sideways. Measured: the full mix at
+−20.05 LUFS (48 kHz); on the vivo, Stream's `render_ratio_pct` 16.03
+against the 20.0 limit, so the battery target holds; a 10-minute
+screen-off run and two switches while playing with zero underruns; the
+settings, notification-stop, stop-loop and timer checks pass. The
+waterfall's render digests and Ocean's render hashes are unchanged. See
+[docs/decisions/stream.md](docs/decisions/stream.md).
+
 Sound quality pass, unit 1 (sound-common): shared `Bubble` and `FlutterBand`
 helpers for the coming Stream, Waterfall and Ocean passes, and texture
 metrics with a phone-weighted loudness in `tool/metrics.dart`. Ocean's and
