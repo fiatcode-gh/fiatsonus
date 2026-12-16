@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
 
@@ -26,6 +28,17 @@ abstract final class WaterfallRecipe {
   static const double textureDistanceDb = -12.0;
   static const double wetGain = 0.5;
   static const double outputTrim = 0.78;
+  static const double motionGain = 0.0;
+  static const double weightGain = 0.0;
+  static const double poolGain = 0.0;
+
+  /// Depth of the clump walk on the texture rate; 0 keeps the rate constant.
+  static const double clumpDepth = 0.0;
+  static const double motionSlowDepth = 0.6;
+  static const double motionFastDepth = 0.3;
+
+  /// Highest pool bubble pitch; [poolHz] spans `poolMinHz..poolMaxHz`.
+  static const double poolMaxHz = 1200;
 
   // Structural constants.
   static const double pinkMix = 0.7;
@@ -40,6 +53,40 @@ abstract final class WaterfallRecipe {
   static const double sprayWalkMinHz = 0.1;
   static const double sprayWalkMaxHz = 0.4;
   static const double sprayWalkDepth = 0.15;
+
+  /// Motion band centres; band i sounds at `motionLevel(i)`.
+  static const List<double> motionHz = [500, 1600, 4500];
+
+  /// Motion band levels relative to [motionGain].
+  static const List<double> motionRelativeGains = [1.0, 1.0, 0.7];
+  static const double motionQ = 1.0;
+  static const double motionSlowMinHz = 0.3;
+  static const double motionSlowMaxHz = 2;
+  static const double motionFastMinHz = 4;
+  static const double motionFastMaxHz = 12;
+
+  static const double weightHz = 380;
+  static const double weightQ = 0.7;
+  static const double weightSlowMinHz = 0.3;
+  static const double weightSlowMaxHz = 1;
+  static const double weightSlowDepth = 0.2;
+
+  static const double poolMinHz = 300;
+  static const double poolMaxSeconds = 0.12;
+
+  /// A pool bubble rises by `xi × damping × f0` Hz/s, xi uniform in
+  /// `0..poolRiseMax`.
+  static const double poolRiseMax = 0.1;
+
+  /// Target attack; [poolAttack] rounds it to whole half periods.
+  static const double poolAttackSeconds = 0.001;
+
+  static const double clumpWalkMinHz = 0.5;
+  static const double clumpWalkMaxHz = 3.0;
+
+  /// Voice pool capacities: texture grains and pool bubbles.
+  static const int textureVoices = 35;
+  static const int poolVoices = 29;
 
   /// Grain band-pass centre: `grainBaseHz × grainSpanFactor^r`, r in 0..1.
   static const double grainBaseHz = 800;
@@ -93,6 +140,29 @@ abstract final class WaterfallRecipe {
 
   /// Spray gain before its random walk, for spray [s]; 0 switches it off.
   static double sprayLevel(double s) => sprayGain * _unit(s);
+
+  /// Gain of motion band [i] (0..2).
+  static double motionLevel(int i) => motionGain * motionRelativeGains[i];
+
+  /// Weight band gain for height [h].
+  static double weightLevel(double h) => weightGain * (0.3 + 0.7 * _unit(h));
+
+  /// Pool bubbles per second for height [h].
+  static double poolRate(double h) => 30 + 40 * _unit(h);
+
+  /// Pool bus gain for distance [d]; fades like the texture.
+  static double poolLevel(double d) =>
+      poolGain * dbToGain(textureDistanceDb * _unit(d));
+
+  /// Pool bubble pitch: `poolMinHz × (poolMaxHz / poolMinHz)^r`, r in 0..1.
+  static double poolHz(double r) =>
+      poolMinHz * powD(poolMaxHz / poolMinHz, _unit(r));
+
+  /// Attack of a phase-0 pool bubble at [hz]: the whole number of half
+  /// periods (at least one) nearest [poolAttackSeconds], so its mean stays
+  /// near zero.
+  static double poolAttack(double hz) =>
+      math.max(1, (2 * hz * poolAttackSeconds).round()) / (2 * hz);
 
   /// Texture bus gain for distance [d].
   static double textureLevel(double d) =>

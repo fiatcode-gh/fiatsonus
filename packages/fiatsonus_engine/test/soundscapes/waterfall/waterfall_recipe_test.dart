@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:fiatsonus_engine/src/core/engine_constants.dart';
 import 'package:fiatsonus_engine/src/soundscapes/waterfall/waterfall_recipe.dart';
 import 'package:test/test.dart';
 
@@ -13,6 +16,10 @@ const _functions = <String, _Fn>{
   'distanceLowPassHz': WaterfallRecipe.distanceLowPassHz,
   'reverbSend': WaterfallRecipe.reverbSend,
   'outputGain': WaterfallRecipe.outputGain,
+  'weightLevel': WaterfallRecipe.weightLevel,
+  'poolRate': WaterfallRecipe.poolRate,
+  'poolLevel': WaterfallRecipe.poolLevel,
+  'poolHz': WaterfallRecipe.poolHz,
 };
 
 void _expectAt(_Fn f, List<double> args, List<double> want, double tol) {
@@ -55,6 +62,78 @@ void main() {
     expect(WaterfallRecipe.textureLevel(1), closeTo(1.4 * 0.2512, 0.0005));
   });
 
+  test('new layer mappings', () {
+    const at = [0.0, 0.5, 1.0];
+    _expectAt(WaterfallRecipe.poolRate, at, [30, 50, 70], 1e-9);
+    expect(WaterfallRecipe.poolHz(0), WaterfallRecipe.poolMinHz);
+    expect(WaterfallRecipe.poolHz(1), WaterfallRecipe.poolMaxHz);
+    expect(
+      WaterfallRecipe.poolHz(0.5),
+      closeTo(
+        math.sqrt(WaterfallRecipe.poolMinHz * WaterfallRecipe.poolMaxHz),
+        1e-9,
+      ),
+    );
+    const g = WaterfallRecipe.weightGain;
+    _expectAt(WaterfallRecipe.weightLevel, at, [g * 0.3, g * 0.65, g], 1e-12);
+    const relative = [1.0, 1.0, 0.7];
+    for (var i = 0; i < relative.length; i++) {
+      expect(
+        WaterfallRecipe.motionLevel(i),
+        closeTo(WaterfallRecipe.motionGain * relative[i], 1e-12),
+        reason: 'motion band $i',
+      );
+    }
+  });
+
+  test('the pool fades with Distance like the texture', () {
+    for (final d in [0.0, 0.25, 0.5, 1.0]) {
+      expect(
+        WaterfallRecipe.poolLevel(d) * WaterfallRecipe.textureGain,
+        closeTo(
+          WaterfallRecipe.textureLevel(d) * WaterfallRecipe.poolGain,
+          1e-12,
+        ),
+        reason: 'at $d',
+      );
+    }
+  });
+
+  test('pool attacks end on whole half periods', () {
+    for (var hz = WaterfallRecipe.poolMinHz.toInt(); hz <= 1500; hz++) {
+      final attack = WaterfallRecipe.poolAttack(hz.toDouble());
+      final n = 2 * hz * attack;
+      expect((n - n.round()).abs(), lessThanOrEqualTo(1e-9), reason: '$hz');
+      expect(n.round(), greaterThanOrEqualTo(1), reason: '$hz');
+      expect(attack, greaterThanOrEqualTo(0.0005), reason: '$hz');
+      expect(
+        (attack - WaterfallRecipe.poolAttackSeconds).abs(),
+        lessThanOrEqualTo(1 / (4 * hz) + 1e-12),
+        reason: '$hz',
+      );
+    }
+    expect(WaterfallRecipe.poolAttack(300), closeTo(1 / 600, 1e-15));
+    expect(WaterfallRecipe.poolAttack(1000), closeTo(0.001, 1e-15));
+    expect(WaterfallRecipe.poolAttack(1200), closeTo(1 / 1200, 1e-15));
+  });
+
+  test('voice budget', () {
+    expect(
+      WaterfallRecipe.textureVoices + WaterfallRecipe.poolVoices,
+      lessThanOrEqualTo(kMaxVoices),
+    );
+    expect(
+      WaterfallRecipe.textureRate(1) *
+          (1 + WaterfallRecipe.clumpDepth) *
+          WaterfallRecipe.grainMaxSeconds,
+      lessThanOrEqualTo(0.6 * WaterfallRecipe.textureVoices),
+    );
+    expect(
+      WaterfallRecipe.poolRate(1) * WaterfallRecipe.poolMaxSeconds,
+      lessThanOrEqualTo(0.6 * WaterfallRecipe.poolVoices),
+    );
+  });
+
   test('every mapping clamps its argument and stays finite', () {
     _functions.forEach((name, f) {
       expect(f(-1), f(0), reason: '$name(-1)');
@@ -74,5 +153,12 @@ void main() {
     expect(WaterfallRecipe.textureDistanceDb, -12.0);
     expect(WaterfallRecipe.wetGain, 0.5);
     expect(WaterfallRecipe.outputTrim, 0.78);
+    expect(WaterfallRecipe.motionGain, 0.0);
+    expect(WaterfallRecipe.weightGain, 0.0);
+    expect(WaterfallRecipe.poolGain, 0.0);
+    expect(WaterfallRecipe.clumpDepth, 0.0);
+    expect(WaterfallRecipe.motionSlowDepth, 0.6);
+    expect(WaterfallRecipe.motionFastDepth, 0.3);
+    expect(WaterfallRecipe.poolMaxHz, 1200);
   });
 }

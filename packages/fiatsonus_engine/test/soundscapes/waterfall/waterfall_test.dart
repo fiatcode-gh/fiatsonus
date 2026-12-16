@@ -9,6 +9,7 @@ import 'package:fiatsonus_engine/src/soundscapes/waterfall/waterfall.dart';
 import 'package:test/test.dart';
 
 import '../../support/signals.dart';
+import '../../support/waterfall_layers.dart';
 
 const _rates = [44100, 48000];
 
@@ -36,11 +37,13 @@ int _blocks(int rate, double seconds) => (seconds * rate / kBlockFrames).ceil();
 int _at(int rate, double seconds) => (seconds * rate).round();
 
 /// Renders [blocks] full blocks into fresh zeroed buffers and returns them
-/// joined. [before] runs ahead of each block with its index.
+/// joined. [before] runs ahead of each block and [after] after it, with its
+/// index.
 (Float32List, Float32List) _render(
   Waterfall w,
   int blocks, {
   void Function(int block)? before,
+  void Function(int block)? after,
 }) {
   final left = Float32List(blocks * kBlockFrames);
   final right = Float32List(blocks * kBlockFrames);
@@ -51,6 +54,7 @@ int _at(int rate, double seconds) => (seconds * rate).round();
     bl.fillRange(0, kBlockFrames, 0.0);
     br.fillRange(0, kBlockFrames, 0.0);
     w.render(bl, br, kBlockFrames);
+    after?.call(b);
     left.setAll(b * kBlockFrames, bl);
     right.setAll(b * kBlockFrames, br);
   }
@@ -205,6 +209,7 @@ void main() {
             WaterfallLayer.roar,
             WaterfallLayer.body,
             WaterfallLayer.spray,
+            WaterfallLayer.weight,
           },
         );
       });
@@ -328,7 +333,7 @@ void main() {
       });
 
       test('every single-layer solo is audible at defaults', () {
-        for (final layer in WaterfallLayer.values) {
+        for (final layer in soundingWaterfallLayers()) {
           final (l, r) = _render(_make(rate, solo: {layer}), _blocks(rate, 3));
           expect(
             _rmsStereo(l, r, _at(rate, 1), _at(rate, 3)),
@@ -338,19 +343,62 @@ void main() {
         }
       });
 
-      test('voices stay within the pool at height 1', () {
-        final w = _make(rate, params: {'height': 1});
-        var most = 0;
+      test('a layer at gain 0 renders nothing and claims no voice', () {
+        final sounding = soundingWaterfallLayers();
+        for (final layer in WaterfallLayer.values) {
+          if (sounding.contains(layer)) continue;
+          final w = _make(rate, solo: {layer});
+          final (l, r) = _render(
+            w,
+            _blocks(rate, 10),
+            after: (b) =>
+                expect(w.activeVoices, 0, reason: '${layer.name} block $b'),
+          );
+          expect(_allZeroFrom(l, 0), isTrue, reason: layer.name);
+          expect(_allZeroFrom(r, 0), isTrue, reason: layer.name);
+          expect(w.blocksRendered(layer), 0, reason: layer.name);
+        }
+      });
+
+      test('a solo claims no voice it does not render', () {
+        final w = _make(
+          rate,
+          solo: {WaterfallLayer.roar},
+          params: {'height': 1},
+        );
         _render(
           w,
-          _blocks(rate, 60),
-          before: (_) {
-            final n = w.activeVoices;
-            expect(n, lessThanOrEqualTo(kMaxVoices));
-            if (n > most) most = n;
-          },
+          _blocks(rate, 20),
+          after: (b) => expect(w.activeVoices, 0, reason: 'block $b'),
         );
-        expect(most, greaterThan(0));
+      });
+
+      test('solo renders sum to the full render', () {
+        final blocks = _blocks(rate, 20);
+        for (final params in const <Map<String, double>>[
+          {},
+          {'height': 1, 'distance': 0},
+        ]) {
+          final (fullL, fullR) = _render(_make(rate, params: params), blocks);
+          final sumL = Float64List(fullL.length);
+          final sumR = Float64List(fullR.length);
+          for (final layer in WaterfallLayer.values) {
+            final (l, r) = _render(
+              _make(rate, solo: {layer}, params: params),
+              blocks,
+            );
+            for (var i = 0; i < l.length; i++) {
+              sumL[i] += l[i];
+              sumR[i] += r[i];
+            }
+          }
+          var worst = 0.0;
+          for (var i = 0; i < fullL.length; i++) {
+            worst = math.max(worst, (fullL[i] - sumL[i]).abs());
+            worst = math.max(worst, (fullR[i] - sumR[i]).abs());
+          }
+          expect(worst, lessThanOrEqualTo(1e-5), reason: '$params');
+        }
       });
 
       test('reset silences voices and audio resumes', () {
@@ -459,4 +507,38 @@ void main() {
       });
     });
   }
+
+  test('no voice is stolen over 600 s at any corner', () {
+    const ids = ['height', 'spray', 'width', 'distance'];
+    final corners = <(int, Map<String, double>)>[
+      for (var bits = 0; bits < 16; bits++)
+        (
+          48000,
+          {
+            for (var k = 0; k < ids.length; k++)
+              ids[k]: (bits >> k) & 1 == 1 ? 1.0 : 0.0,
+          },
+        ),
+      (44100, {'height': 1, 'spray': 0, 'width': 0, 'distance': 0}),
+    ];
+    for (final (rate, params) in corners) {
+      final w = _make(rate, params: params);
+      var most = 0;
+      var firstSteal = -1;
+      final bl = Float32List(kBlockFrames);
+      final br = Float32List(kBlockFrames);
+      final blocks = _blocks(rate, 600);
+      for (var b = 0; b < blocks; b++) {
+        bl.fillRange(0, kBlockFrames, 0.0);
+        br.fillRange(0, kBlockFrames, 0.0);
+        w.render(bl, br, kBlockFrames);
+        final n = w.activeVoices;
+        if (n > most) most = n;
+        if (firstSteal < 0 && w.stolenVoices != 0) firstSteal = b;
+      }
+      print('M4 $rate Hz $params: most $most');
+      expect(firstSteal, -1, reason: '$rate Hz $params: first steal block');
+      expect(most, inInclusiveRange(1, kMaxVoices), reason: '$rate Hz $params');
+    }
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }

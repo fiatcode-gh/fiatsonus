@@ -13,14 +13,18 @@ import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
 import '../../primitives/rng.dart';
 import '../../primitives/voice_pool.dart';
+import '../common/bubble.dart';
+import '../common/flutter_band.dart';
 import 'waterfall_recipe.dart';
 
-/// The four sound layers of the waterfall.
-enum WaterfallLayer { roar, body, spray, texture }
+/// The sound layers of the waterfall. The clumps are not a layer: they shape
+/// the texture.
+enum WaterfallLayer { roar, body, spray, texture, motion, weight, pool }
 
-/// A thick steady roar with a deep body, fine spray and a dense grain
-/// texture, behind one distance low-pass and one reverb. Every recipe number
-/// lives in [WaterfallRecipe].
+/// A thick steady roar with a deep body, fine spray, a dense grain texture
+/// whose rate clumps, three moving noise bands, a Height-driven weight band
+/// and sine bubbles from a pool, behind one distance low-pass and one reverb.
+/// Every recipe number lives in [WaterfallRecipe].
 final class Waterfall implements Soundscape {
   static final NoiseTable _placeholder = NoiseTable.fromChannels(
     Float32List(1),
@@ -31,6 +35,9 @@ final class Waterfall implements Soundscape {
   final bool _bodyOn;
   final bool _sprayOn;
   final bool _textureOn;
+  final bool _motionOn;
+  final bool _weightOn;
+  final bool _poolOn;
 
   final ParamSet _params = ParamSet(WaterfallRecipe.params);
   final List<int> _blocks = List<int>.filled(WaterfallLayer.values.length, 0);
@@ -47,7 +54,31 @@ final class Waterfall implements Soundscape {
   Modulator _roarMod = Modulator(Rng(0), minHz: 1, maxHz: 1);
   Modulator _sprayMod = Modulator(Rng(0), minHz: 1, maxHz: 1);
   GrainCloud _cloud = GrainCloud(Rng(0));
-  final VoicePool _pool = VoicePool();
+  final VoicePool _texturePool = VoicePool(
+    capacity: WaterfallRecipe.textureVoices,
+  );
+  Modulator _clumpWalk = Modulator(Rng(0), minHz: 1, maxHz: 1);
+
+  final List<FlutterBand> _motion = List<FlutterBand>.generate(
+    WaterfallRecipe.motionHz.length,
+    (_) => FlutterBand(
+      slowMinHz: WaterfallRecipe.motionSlowMinHz,
+      slowMaxHz: WaterfallRecipe.motionSlowMaxHz,
+      fastMinHz: WaterfallRecipe.motionFastMinHz,
+      fastMaxHz: WaterfallRecipe.motionFastMaxHz,
+    ),
+    growable: false,
+  );
+  final FlutterBand _weight = FlutterBand(
+    slowMinHz: WaterfallRecipe.weightSlowMinHz,
+    slowMaxHz: WaterfallRecipe.weightSlowMaxHz,
+    fastMinHz: WaterfallRecipe.motionFastMinHz,
+    fastMaxHz: WaterfallRecipe.motionFastMaxHz,
+  );
+
+  GrainCloud _poolCloud = GrainCloud(Rng(0));
+  Rng _poolRng = Rng(0);
+  final VoicePool _bubblePool = VoicePool(capacity: WaterfallRecipe.poolVoices);
   final Reverb _reverb = Reverb();
 
   final Biquad _roarHp = Biquad();
@@ -62,6 +93,8 @@ final class Waterfall implements Soundscape {
   final Float32List _busR = Float32List(kBlockFrames);
   final Float32List _texL = Float32List(kBlockFrames);
   final Float32List _texR = Float32List(kBlockFrames);
+  final Float32List _bubL = Float32List(kBlockFrames);
+  final Float32List _bubR = Float32List(kBlockFrames);
   final Float32List _wetL = Float32List(kBlockFrames);
   final Float32List _wetR = Float32List(kBlockFrames);
 
@@ -72,9 +105,12 @@ final class Waterfall implements Soundscape {
   // Height-derived values.
   double _bodyLevel = 0.0;
   double _textureRate = 0.0;
+  double _weightLevel = 0.0;
+  double _poolRate = 0.0;
 
   // Distance-derived values.
   double _textureLevel = 0.0;
+  double _poolLevel = 0.0;
   double _send = 0.0;
   double _outputGain = 0.0;
 
@@ -83,6 +119,7 @@ final class Waterfall implements Soundscape {
   double _bodyGain = 0.0;
   double _sprayGain = 0.0;
   double _textureGain = 0.0;
+  double _poolGain = 0.0;
   double _prevSend = 0.0;
   double _prevOutputGain = 0.0;
   double _width = 0.0;
@@ -92,7 +129,10 @@ final class Waterfall implements Soundscape {
     : _roarOn = solo == null || solo.contains(WaterfallLayer.roar),
       _bodyOn = solo == null || solo.contains(WaterfallLayer.body),
       _sprayOn = solo == null || solo.contains(WaterfallLayer.spray),
-      _textureOn = solo == null || solo.contains(WaterfallLayer.texture);
+      _textureOn = solo == null || solo.contains(WaterfallLayer.texture),
+      _motionOn = solo == null || solo.contains(WaterfallLayer.motion),
+      _weightOn = solo == null || solo.contains(WaterfallLayer.weight),
+      _poolOn = solo == null || solo.contains(WaterfallLayer.pool);
 
   @override
   String get id => 'waterfall';
@@ -112,7 +152,10 @@ final class Waterfall implements Soundscape {
   int blocksRendered(WaterfallLayer layer) => _blocks[layer.index];
 
   @override
-  int get activeVoices => _pool.activeCount;
+  int get activeVoices => _texturePool.activeCount + _bubblePool.activeCount;
+
+  /// Voices stolen from either pool since construction; diagnostics only.
+  int get stolenVoices => _texturePool.stolenCount + _bubblePool.stolenCount;
 
   /// True when every filter state and the reverb memory are exactly 0.0 and
   /// no voice is active. Scans the reverb memory: diagnostics only, never
@@ -123,8 +166,11 @@ final class Waterfall implements Soundscape {
       _bodyLp.isQuiet &&
       _sprayHp.isQuiet &&
       _distanceLp.isQuiet &&
+      _motion.every((band) => band.isQuiet) &&
+      _weight.isQuiet &&
       _reverb.isQuiet &&
-      _pool.activeCount == 0;
+      _texturePool.activeCount == 0 &&
+      _bubblePool.activeCount == 0;
 
   @override
   void prepare(int sampleRate, int seed, NoiseBank noise) {
@@ -170,7 +216,28 @@ final class Waterfall implements Soundscape {
       WaterfallRecipe.bedQ,
     );
     _reverb.prepare(sampleRate);
-    _pool.prepare(sampleRate);
+    _texturePool.prepare(sampleRate);
+
+    for (var i = 0; i < _motion.length; i++) {
+      _motion[i]
+        ..prepare(
+          sampleRate,
+          Rng(Rng.mix(seed, 5 + i)),
+          i == 2 ? _white : _pink,
+        )
+        ..setBand(WaterfallRecipe.motionHz[i], WaterfallRecipe.motionQ);
+    }
+    _weight
+      ..prepare(sampleRate, Rng(Rng.mix(seed, 8)), _pink)
+      ..setBand(WaterfallRecipe.weightHz, WaterfallRecipe.weightQ);
+    _poolCloud = GrainCloud(Rng(Rng.mix(seed, 9)))..prepare(sampleRate);
+    _poolRng = Rng(Rng.mix(seed, 10));
+    _bubblePool.prepare(sampleRate);
+    _clumpWalk = Modulator(
+      Rng(Rng.mix(seed, 11)),
+      minHz: WaterfallRecipe.clumpWalkMinHz,
+      maxHz: WaterfallRecipe.clumpWalkMaxHz,
+    )..prepare(sampleRate);
     _first = true;
   }
 
@@ -190,6 +257,8 @@ final class Waterfall implements Soundscape {
       _h = h;
       _bodyLevel = WaterfallRecipe.bodyLevel(h);
       _textureRate = WaterfallRecipe.textureRate(h);
+      _weightLevel = WaterfallRecipe.weightLevel(h);
+      _poolRate = WaterfallRecipe.poolRate(h);
       _roarLp.set(
         BiquadType.lowPass,
         WaterfallRecipe.roarLowPassHz(h),
@@ -204,6 +273,7 @@ final class Waterfall implements Soundscape {
     if (first || d != _d) {
       _d = d;
       _textureLevel = WaterfallRecipe.textureLevel(d);
+      _poolLevel = WaterfallRecipe.poolLevel(d);
       _send = WaterfallRecipe.reverbSend(d);
       _outputGain = WaterfallRecipe.outputGain(d);
       _distanceLp.set(
@@ -233,12 +303,15 @@ final class Waterfall implements Soundscape {
       );
     }
     final textureGain = _textureOn ? _textureLevel : 0.0;
+    final poolGain = _poolOn ? _poolLevel : 0.0;
+    _clumpWalk.next();
 
     if (first) {
       _roarGain = roarGain;
       _bodyGain = bodyGain;
       _sprayGain = sprayGain;
       _textureGain = textureGain;
+      _poolGain = poolGain;
       _prevSend = _send;
       _prevOutputGain = _outputGain;
       _width = w;
@@ -293,6 +366,43 @@ final class Waterfall implements Soundscape {
       addRamp(_texR, busR, frames, _textureGain, textureGain);
       _blocks[WaterfallLayer.texture.index]++;
     }
+    var motionProcessed = false;
+    for (var i = 0; i < _motion.length; i++) {
+      final band = _motion[i];
+      final before = band.gain;
+      band.render(
+        tempL,
+        tempR,
+        busL,
+        busR,
+        frames,
+        _motionOn ? WaterfallRecipe.motionLevel(i) : 0.0,
+        WaterfallRecipe.motionSlowDepth,
+        WaterfallRecipe.motionFastDepth,
+      );
+      motionProcessed |= before != 0.0 || band.gain != 0.0;
+    }
+    if (motionProcessed) _blocks[WaterfallLayer.motion.index]++;
+    final weightBefore = _weight.gain;
+    _weight.render(
+      tempL,
+      tempR,
+      busL,
+      busR,
+      frames,
+      _weightOn ? _weightLevel : 0.0,
+      WaterfallRecipe.weightSlowDepth,
+      0.0,
+    );
+    if (weightBefore != 0.0 || _weight.gain != 0.0) {
+      _blocks[WaterfallLayer.weight.index]++;
+    }
+    if (!(poolGain == 0.0 && _poolGain == 0.0)) {
+      _renderPool(frames);
+      addRamp(_bubL, busL, frames, _poolGain, poolGain);
+      addRamp(_bubR, busR, frames, _poolGain, poolGain);
+      _blocks[WaterfallLayer.pool.index]++;
+    }
 
     _distanceLp.processStereo(busL, busR, frames);
 
@@ -334,6 +444,7 @@ final class Waterfall implements Soundscape {
     _bodyGain = bodyGain;
     _sprayGain = sprayGain;
     _textureGain = textureGain;
+    _poolGain = poolGain;
     _prevSend = _send;
     _prevOutputGain = _outputGain;
     _width = w;
@@ -344,7 +455,7 @@ final class Waterfall implements Soundscape {
   void _renderTexture(int frames) {
     final rng = _textureRng;
     final white = _white;
-    _cloud.rate = _textureRate;
+    _cloud.rate = _clumpWalk.modulate(_textureRate, WaterfallRecipe.clumpDepth);
     for (
       var offset = _cloud.nextStart(frames);
       offset >= 0;
@@ -372,7 +483,7 @@ final class Waterfall implements Soundscape {
       final position = rng.nextU32() % white.length;
       final cap = length * WaterfallRecipe.grainAttackMaxShare;
       final attack = drawnAttack < cap ? drawnAttack : cap;
-      _pool.spawn(
+      _texturePool.spawn(
         white,
         channel,
         position,
@@ -388,7 +499,46 @@ final class Waterfall implements Soundscape {
     }
     clearBlock(_texL, frames);
     clearBlock(_texR, frames);
-    _pool.render(_texL, _texR, frames);
+    _texturePool.render(_texL, _texR, frames);
+  }
+
+  /// Schedules this block's pool bubbles and renders the bubble pool into the
+  /// bubble pair.
+  void _renderPool(int frames) {
+    final rng = _poolRng;
+    _poolCloud.rate = _poolRate;
+    for (
+      var offset = _poolCloud.nextStart(frames);
+      offset >= 0;
+      offset = _poolCloud.nextStart(frames)
+    ) {
+      final r = rng.nextDouble();
+      final xi = rng.range(0, WaterfallRecipe.poolRiseMax);
+      final level = rng.range(
+        WaterfallRecipe.grainMinLevel,
+        WaterfallRecipe.grainMaxLevel,
+      );
+      final pan = rng.range(
+        -WaterfallRecipe.grainPan,
+        WaterfallRecipe.grainPan,
+      );
+      final f0 = WaterfallRecipe.poolHz(r);
+      final damping = Bubble.damping(f0);
+      final length = Bubble.seconds(f0, 1.0, WaterfallRecipe.poolMaxSeconds);
+      final attack = WaterfallRecipe.poolAttack(f0);
+      _bubblePool.spawnTone(
+        f0,
+        xi * damping * f0,
+        attack,
+        length - attack,
+        level,
+        pan,
+        offset,
+      );
+    }
+    clearBlock(_bubL, frames);
+    clearBlock(_bubR, frames);
+    _bubblePool.render(_bubL, _bubR, frames);
   }
 
   @override
@@ -398,7 +548,12 @@ final class Waterfall implements Soundscape {
     _bodyLp.reset();
     _sprayHp.reset();
     _distanceLp.reset();
+    for (final band in _motion) {
+      band.reset();
+    }
+    _weight.reset();
     _reverb.reset();
-    _pool.reset();
+    _texturePool.reset();
+    _bubblePool.reset();
   }
 }

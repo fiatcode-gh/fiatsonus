@@ -4,6 +4,7 @@ import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:test/test.dart';
 
 import '../support/fake_soundscape.dart';
+import '../support/waterfall_layers.dart';
 import 'soundscape_checks.dart';
 
 const _config = SoundscapeCheckConfig(
@@ -79,7 +80,7 @@ void main() {
       for (final MapEntry(key: name, value: params) in configurations.entries) {
         test('$rate Hz: $name', () {
           final full = _lufs(Waterfall(), rate, params);
-          for (final layer in WaterfallLayer.values) {
+          for (final layer in soundingWaterfallLayers()) {
             if (name == 'spray 0' && layer == WaterfallLayer.spray) {
               final run = renderMaster(
                 Waterfall(solo: {layer}),
