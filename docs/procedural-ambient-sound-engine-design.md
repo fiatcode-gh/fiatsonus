@@ -88,13 +88,13 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 **Grain recipes shared across soundscapes**
 
 - **Noise burst:** a noise reader → one or two biquads → envelope (attack 0.8–2 ms, exponential decay). This is the building block for drops, splashes, crackles, and ticks.
-- **Bubble:** a noise burst through a narrow band-pass (Q 12–35), with the band-pass frequency rising ×1.03–1.25 over the grain. Never use a pure sine wave for a bubble above about 1.5 kHz: it sounds like a bird chirp.
-- **Sine bubble (ocean foam):** a decaying sine whose pitch rises linearly, `f0·(1 + ξ·d·t)`, with the damping `d` of a real bubble of that pitch, `Bubble.damping(f0)` = `0.0433·f0 + 0.001386·f0^1.5` per second (f0 clamped to 20–20,000 Hz); Ocean's foam uses `0.7 × d`. No filter. Chosen by listening on a phone speaker (unit 4).
+- **Bubble:** a noise burst through a narrow band-pass (Q 12–35), with the band-pass frequency rising ×1.03–1.25 over the grain. Tried for Stream and dropped: the narrow band-pass does not ring up within a 10–60 ms grain, and the grain came out 36 LU quieter than the sine bubble at equal gain. A sine bubble with the damping of a real bubble may reach 2,400 Hz at its −20 dB point; picked by ear on the phone speaker (stream, sound-quality pass).
+- **Sine bubble (ocean foam, stream gurgle and plops):** a decaying sine whose pitch rises linearly, `f0·(1 + ξ·d·t)`, with the damping `d` of a real bubble of that pitch, `Bubble.damping(f0)` = `0.0433·f0 + 0.001386·f0^1.5` per second (f0 clamped to 20–20,000 Hz); Ocean's foam uses `0.7 × d`. No filter. Chosen by listening on a phone speaker (unit 4). Stream uses `d` as is (scale 1.0), caps the length at 0.15 s and caps the gurgle centres at 1,635 Hz, so a bubble at the top of its pitch run with the largest rise reaches at most 2,400 Hz at its −20 dB point.
 
 **Shared layer helpers** live in `lib/src/soundscapes/common/`. They are built only from the primitives above and are not exported from the barrel.
 
-- **`Bubble`:** `damping(hz)` as above; `seconds(hz, scale, maxSeconds)` is the time for a decay at `scale × damping(hz)` to reach −80 dB (the envelope floor 0.0001), capped at `maxSeconds`.
-- **`FlutterBand`:** one additive stereo noise band (noise table → band-pass → gain). Gain = level × (1 + slow depth × slow walk) × (1 + fast depth × fast walk); level clamped to 0..4 (NaN counts as 0), depths to 0..1 (rule S3). Each walk is a `Modulator` with its own Hz range, drawn from the band's own `Rng` in the order table position, slow walk, fast walk. Both walks advance once per render call, so a band is rendered exactly once per engine block, also while silent. While the gain is 0 at both ends of a block nothing is read, filtered or added. `reset` clears only the filter; `setBand` comes after `prepare`, which leaves the filter a passthrough.
+- **`Bubble`:** `damping(hz)` as above; `seconds(hz, scale, maxSeconds)` is the time for a decay at `scale × damping(hz)` to reach −80 dB (the envelope floor 0.0001), capped at `maxSeconds`. Used by Ocean's foam and Stream's gurgle and plop bubbles.
+- **`FlutterBand`:** one additive stereo noise band (noise table → band-pass → gain). Gain = level × (1 + slow depth × slow walk) × (1 + fast depth × fast walk); level clamped to 0..4 (NaN counts as 0), depths to 0..1 (rule S3). Each walk is a `Modulator` with its own Hz range, drawn from the band's own `Rng` in the order table position, slow walk, fast walk. Both walks advance once per render call, so a band is rendered exactly once per engine block, also while silent. While the gain is 0 at both ends of a block nothing is read, filtered or added. `reset` clears only the filter; `setBand` comes after `prepare`, which leaves the filter a passthrough. Used by Stream's rush (three bands).
 
 ## Soundscape and parameter interface
 
@@ -153,7 +153,7 @@ Each rule below comes from a real bug or a bad sound found in the rain prototype
 
 **Sound-quality rules from the prototype**
 
-- **No pure sine sweeps for water.** A sine that sweeps up sounds like a bird chirp. Use narrow-band noise (the bubble grain). Exception: ocean foam uses short decaying sine bubbles at 400–900 Hz with a small rise, chosen by listening (unit 4).
+- **No pure sine sweeps for water.** A plain sine that sweeps up sounds like a bird chirp. A sine bubble with the damping of a real bubble may reach 2,400 Hz at its −20 dB point; picked by ear on the phone speaker (stream, sound-quality pass). Ocean foam uses such bubbles at 400–900 Hz with a small rise, chosen by listening (unit 4).
 - **No resonant band-pass on impact sounds.** A resonant filter on a drop sounds like a tap on a tent or fabric.
 - **No instant, bright attacks for soft impacts.** Attack under 1 ms plus energy above 5 kHz sounds like glass. Use 1.5–2 ms attack and a top frequency of 1.5–3.5 kHz.
 - **Randomize every event, but inside a type.** Thunder only sounded varied once it had distinct types (distant rumble, close crack, rolling, multi-strike, echo) with random values inside each type. Pure randomness sounded "the same each time".
@@ -184,25 +184,32 @@ These are starting targets, not measured numbers. Measure on a low-end Android p
 
 ## Soundscape: stream / creek
 
-A stream is a soft water bed plus many low, gurgling bubbles. The bubbles carry the realism. The bed only fills the gaps between them. Difficulty: medium. It reuses the rain drop and bubble grains.
+A stream is a brook: sine bubbles ringing at a few fixed places carry it, each place with its own rhythm and pitch. A soft, fluttering rush only fills the gaps between them, and now and then water drops over a rock with a plop. Difficulty: medium. It uses the sine bubble grain and the shared `Bubble` and `FlutterBand` helpers.
 
 **Layers**
 
 | Layer | Recipe | Notes |
 | --- | --- | --- |
-| Bed | Pink noise → band-pass 600–2,500 Hz (Q 0.5–0.8) → low-pass 4 kHz. Band-pass center follows a random walk (±20%, 0.05–0.2 Hz). Gain follows two random walks (depth 10% and 6% of base). | Keep it quiet. Too loud and it becomes a waterfall. |
-| Gurgle | Bubble grains. Band-pass center 250–1,800 Hz, Q 8–25. Sweep up ×1.1–1.6 over 10–60 ms. Rate 20–200 per second. | Main layer. Lower and longer bubbles = bigger stream. |
-| Clusters | Every 0.5–3 s, a burst of 3–12 bubbles within 50–200 ms at one spot. | Water passing a rock. Gives rhythm. |
-| Splashes | Noise bursts, band-pass 1–6 kHz, Q 0.7–1.5, 20–80 ms. Rate 0.5–3 per second. | From the rain "water drop" recipe, but longer. |
-| Placement | 6–10 fixed spots along a line 2–6 m in front, from pan −0.9 to +0.9. Each spot has its own bubble pitch range (±15%) and activity level. | Fixed spots make the stream feel like a real place (see safety rules). |
+| Gurgle | Sine bubbles (the sine bubble grain), emitted spot by spot. A spot's centre is 600·(1,800/600)^p Hz for its pitch position p, so the centres span 600–1800 Hz before the Size shift 1.5·(0.55/1.5)^s (×1.5 → ×0.55), and are capped at 1,635 Hz (2,400 / (1.15·(1 + ln 10·0.12))), so no bubble passes the 2,400 Hz pitch cap. Pitch: centre × e^x, with x from the spot's pitch run within ±15 % (±ln 1.15); free share 1.0, so every bubble draws x uniformly in that range (the run's steps of 0.02–0.07 and turn chance 0.15 stay unused at this share). Rise: 40 % of bubbles none, the rest ξ uniform 0–0.12; pitch f0·(1 + ξ·d·t). Damping d = `Bubble.damping(f0)`; length `Bubble.seconds(f0, 1, 0.15)` (the decay to −80 dB, at most 150 ms); attack: the whole number of half periods nearest 1 ms (at least one), at most a third of the length; then exponential decay. Level 10·√U dB below the top (U uniform), × min(1.5, √(700/f0)), × the spot's gain, Bubble gain 0.26. Rate 15 + 105·Flow^1.5 per second in all (52.12 at default Flow), shared by spot activity; each spot's rate walks with depth 0.3·(0.6 + Rockiness) on its own random walk at 0.2–1.0 Hz. Regularity 0: a spot's gaps are exponential (bubbles at random times). | Main layer. Bubbles at fixed places carry the stream. |
+| Rush | Three `FlutterBand`s. Low: pink noise → band-pass 900·r Hz, Q 0.9. Mid: pink noise → band-pass 2,400·√r Hz, Q 0.8. High: white noise → band-pass 5,000 Hz, Q 0.7. r = 1.3·(0.7/1.3)^Size (low 1,170 → 630 Hz, mid 2,736 → 2,008 Hz). Each band's level follows a slow walk (0.1–0.5 Hz, depth 0.25) and a fast walk (3–9 Hz, depth 0.35). Low and mid level Rush gain 0.14 × (0.5 + 0.5·Flow) × 5·(Size − 0.4) dB; high band that level × 0.5 × 3·(Rockiness − 0.4) dB. No further low-pass. | At least 3 LU under the gurgle. Too loud and it becomes a waterfall. |
+| Plops | Gaps 1–5 s × (1/3)^Rockiness (mean gap 3 s → 1 s), each plop at a spot picked by activity. Slap: white noise → band-pass 400·3^r Hz (400–1,200 Hz), Q 0.7–1.0, 60–150 ms (attack 6–10 ms, exponential decay), level 0.5–1.0 × Plop gain 0.378 × the spot's gain. Then a chain of sine bubbles at the same spot: the first 15–40 ms after the slap at (400 + 300·r) × the Size shift Hz, level Plop gain × 0.4; 1–3 followers, each 25–60 ms after the previous, pitch × 1.15–1.4 and level × 0.6 per step. Every plop bubble rises with ξ 0.1 and is lowered, if needed, to 2,400 / (1 + ln 10·0.1) = 1,951 Hz so it stays under the pitch cap; damping, length and attack as the gurgle's. | Water dropping over a rock. Gives rhythm. |
+| Placement | 6–10 fixed spots per seed, drawn as before: pans in strata from −0.9 to +0.9; activity 0.2·5^r in strata (the shares sum to 1); distance 2–6 m coupled to activity, the most active spot nearest; grain gain min(1, 3 / metres) (rule S5); pitch position in strata. Each spot has its own bubble timer, rate walk and pitch run. | Fixed spots make the stream feel like a real place (see safety rules). At Size 0 the higher spots meet at the centre cap. |
+| Distance stage | Whole mix → low-pass (Distance) → reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. | One low-pass and one reverb for the soundscape. |
+| Output | Output trim 2.4 × the distance level, ramped per sample. | The trim sets about −20 LUFS at default params (seed 1, 10–70 s: −20.05 at 48 kHz, −19.98 at 44.1 kHz). |
+
+The pitch cap is judged where a bubble has decayed 20 dB: a bubble rising with factor ξ has then reached f0·(1 + ln 10·ξ), and no gurgle or plop bubble may pass 2,400 Hz there.
+
+Voice budget: one pool of 64 voices for gurgle and plops; sine bubbles use no filter, slaps one band-pass. With every slider at 1 the expected active voices are 120 bubbles per second × 0.15 s + 10 plop voices (two overlapping plops of a slap and four bubbles each) = 28 ≤ 0.6 × 64 = 38.4. Over 600 s (seed 1) no voice is stolen; the largest active count is 39 with every slider at 1 and 19 / 20 at defaults (44.1 / 48 kHz).
+
+Balance targets at default params, relative to the gurgle alone (LUFS, seed 1, 48 kHz, 10–120 s): rush 4 LU under (and at least 3 LU under at Size 0, 0.4 and 1), plops 15 LU under (measured at lock: 3.976 and 14.953; phone-weighted 3.975 and 15.130). Levels are tuned by listening and changed here and in the code together.
 
 **Params**
 
 | Param | Default | Maps to |
 | --- | --- | --- |
-| Flow | 0.5 | Gurgle rate 20→200 per second (curve p^1.5). Bed level. Cluster rate. |
-| Size | 0.4 | Small brook → river. Bubble center range shifts down (×1.4 → ×0.6). Bubble length longer. Bed band-pass lower. |
-| Rockiness | 0.4 | Splash rate and cluster size. |
+| Flow | 0.5 | Gurgle rate 15 + 105·f^1.5 per second (15 → 120). Rush low and mid level × (0.5 + 0.5·f) (−6 dB at 0). |
+| Size | 0.4 | Small brook → river. Bubble pitch shift 1.5·(0.55/1.5)^s (×1.5 → ×0.55) on the gurgle centres (capped at 1,635 Hz) and the plop bubbles; lower bubbles ring longer. Rush shift 1.3·(0.7/1.3)^s on the low band centre, its square root on the mid. Rush low and mid level 5·(s − 0.4) dB (−2 → +3 dB). |
+| Rockiness | 0.4 | Plop gaps × (1/3)^k (mean gap 3 s → 1 s). Spot rate walk depth 0.3·(0.6 + k) (0.18 → 0.48). High rush band × 0.5 at 3·(k − 0.4) dB. |
 | Distance | 0.3 | Master low-pass 12 kHz → 2.5 kHz. Reverb send 0.1 → 0.5. Level 0 → −9 dB. |
 
 **Acceptance**
@@ -211,6 +218,9 @@ A stream is a soft water bed plus many low, gurgling bubbles. The bubbles carry 
 - [ ] At Flow 0.1 you hear separate bubbles. At Flow 1.0 they blend into a busy flow.
 - [ ] Moving Size from 0 to 1 sounds like a brook turning into a river, not a pitch shift.
 - [ ] With headphones you can point to where the stream is loud and where it is quiet.
+- [ ] It does not sound like boiling water, a dripping tap, a metronome, static or a waterfall.
+- [ ] No cracks or snaps.
+- [ ] No audible repeat in the 10-minute file.
 
 ## Soundscape: waterfall
 
