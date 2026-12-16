@@ -488,6 +488,28 @@ void main() {
     }
   });
 
+  testWidgets('the soundscape picker keeps every real soundscape on one row', (
+    tester,
+  ) async {
+    final app = _App(
+      catalog: {
+        for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+      },
+    );
+    await app.pump(tester);
+
+    final firstTop = tester
+        .getTopLeft(_key('soundscape-${soundscapeIds.first}'))
+        .dy;
+    for (final id in soundscapeIds) {
+      expect(
+        tester.getTopLeft(_key('soundscape-$id')).dy,
+        firstTop,
+        reason: id,
+      );
+    }
+  });
+
   group('accessibility', () {
     Future<void> expectGuidelines(WidgetTester tester) async {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

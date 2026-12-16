@@ -101,22 +101,25 @@ final class MainScreen extends StatelessWidget {
 
   List<Widget> _soundscapeSection() => [
     const _SectionLabel('Soundscape'),
-    Wrap(
-      spacing: AppSpace.s,
-      children: [
-        for (final id in settings.catalog.keys)
-          Semantics(
-            container: true,
-            identifier: 'soundscape-$id',
-            child: ChoiceChip(
-              key: Key('soundscape-$id'),
-              showCheckmark: false,
-              label: Text(soundscapeName(id)),
-              selected: id == settings.soundscapeId,
-              onSelected: (_) => settings.selectSoundscape(id),
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: AppSpace.s,
+        children: [
+          for (final id in settings.catalog.keys)
+            Semantics(
+              container: true,
+              identifier: 'soundscape-$id',
+              child: ChoiceChip(
+                key: Key('soundscape-$id'),
+                showCheckmark: false,
+                label: Text(soundscapeName(id)),
+                selected: id == settings.soundscapeId,
+                onSelected: (_) => settings.selectSoundscape(id),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     ),
   ];
 
