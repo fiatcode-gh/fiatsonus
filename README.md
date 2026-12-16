@@ -202,6 +202,7 @@ All from `packages/fiatsonus_engine`:
 ```sh
 dart run tool/render.dart --scape waterfall --seed 42 --secs 120 --param height=0.8
 dart run tool/listening_set.dart --scape ocean
+dart run tool/listening_set.dart --scape stream
 dart run tool/metrics.dart --scape ocean
 mkdir -p build && dart compile exe tool/bench.dart -o build/bench && build/bench --min-factor 150
 dart compile exe tool/digest.dart -o build/digest && build/digest > build/digests.txt && build/digest --check build/digests.txt
@@ -234,7 +235,7 @@ dart test -t soak
 - `dart test -t soak` runs the long-run checks (8 simulated hours per rate
   and soundscape) through `tool/soak.dart`, whose `--meter-secs <1..600>`
   (default 60) sets how much of each 600 s window is metered: the waterfall
-  meters 60 s, Ocean the whole window and judges hours.
+  and Stream meter 60 s, Ocean the whole window and judges hours.
 
 `out/` and `build/` are not committed.
 

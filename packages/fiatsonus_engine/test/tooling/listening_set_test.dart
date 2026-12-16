@@ -40,6 +40,24 @@ const List<String> _oceanFiles = [
   '17-defaults-long.wav',
 ];
 
+const List<String> _streamFiles = [
+  '01-defaults.wav',
+  '02-flow-0.wav',
+  '03-flow-1.wav',
+  '04-size-0.wav',
+  '05-size-1.wav',
+  '06-rockiness-0.wav',
+  '07-rockiness-1.wav',
+  '08-distance-0.wav',
+  '09-distance-1.wav',
+  '10-flow-0p1.wav',
+  '11-sweep-flow.wav',
+  '12-sweep-size.wav',
+  '13-sweep-rockiness.wav',
+  '14-sweep-distance.wav',
+  '15-defaults-long.wav',
+];
+
 const RenderSummary _summary = RenderSummary(
   frames: 1,
   peak: 11500,
@@ -236,6 +254,54 @@ void main() {
           .toList();
       final questions = _docAcceptance('ocean');
       expect(questions, hasLength(3));
+      expect(signOff, hasLength(questions.length));
+      for (var i = 0; i < signOff.length; i++) {
+        expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));
+      }
+    });
+
+    test('every file name it mentions is an item', () {
+      final names = {for (final i in items) i.fileName};
+      final mentioned = RegExp(r'\d\d-[a-z0-9-]+\.wav')
+          .allMatches(readme.substring(readme.indexOf('Sign-off:')))
+          .map((m) => m.group(0)!);
+      expect(mentioned, isNotEmpty);
+      for (final n in mentioned) {
+        expect(names, contains(n));
+      }
+    });
+  });
+
+  group('stream', () {
+    final items = listeningSet('stream');
+    final readme = listeningReadme('stream', items, [
+      for (final _ in items) _summary,
+    ]);
+    final lines = readme.split('\n');
+
+    test('gives 15 items in order, flow 0.1 after the param files', () {
+      expect([for (final i in items) i.fileName], _streamFiles);
+      final extra = items.singleWhere((i) => i.fileName == '10-flow-0p1.wav');
+      expect(extra.job.params, {'flow': 0.1});
+      expect(extra.job.seconds, 30);
+      expect(extra.job.sweepParam, isNull);
+      expect(items.last.job.seconds, 600);
+    });
+
+    test('longSeconds 0 keeps the extra and leaves the long file out', () {
+      final short = listeningSet('stream', longSeconds: 0);
+      expect([for (final i in short) i.fileName], _streamFiles.sublist(0, 14));
+    });
+
+    test('sign-off questions are the doc Acceptance list word for word', () {
+      final start = lines.indexWhere((l) => l.startsWith('Sign-off:'));
+      final end = lines.indexWhere((l) => l.startsWith('Also note'));
+      final signOff = lines
+          .sublist(start + 1, end)
+          .where((l) => l.startsWith('  [ ] '))
+          .toList();
+      final questions = _docAcceptance('stream');
+      expect(questions, hasLength(7));
       expect(signOff, hasLength(questions.length));
       for (var i = 0; i < signOff.length; i++) {
         expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));

@@ -45,11 +45,52 @@ const Map<String, List<(String, String)>> _signOff = {
       '01-defaults.wav, 06-distance-0.wav',
     ),
   ],
+  'stream': [
+    (
+      'No single bubble sounds like a bird or a whistle at any setting.',
+      '01-defaults.wav, 02-flow-0.wav, 03-flow-1.wav, 04-size-0.wav, '
+          '05-size-1.wav',
+    ),
+    (
+      'At Flow 0.1 you hear separate bubbles. At Flow 1.0 they blend into a '
+          'busy flow.',
+      '10-flow-0p1.wav, 03-flow-1.wav, 11-sweep-flow.wav',
+    ),
+    (
+      'Moving Size from 0 to 1 sounds like a brook turning into a river, not '
+          'a pitch shift.',
+      '04-size-0.wav, 05-size-1.wav, 12-sweep-size.wav',
+    ),
+    (
+      'With headphones you can point to where the stream is loud and where '
+          'it is quiet.',
+      '01-defaults.wav (headphones)',
+    ),
+    (
+      'It does not sound like boiling water, a dripping tap, a metronome, '
+          'static or a waterfall.',
+      '01-defaults.wav, 15-defaults-long.wav',
+    ),
+    (
+      'No cracks or snaps.',
+      '01-defaults.wav, 04-size-0.wav, 07-rockiness-1.wav, 10-flow-0p1.wav, '
+          '13-sweep-rockiness.wav',
+    ),
+    ('No audible repeat in the 10-minute file.', '15-defaults-long.wav'),
+  ],
+};
+
+/// Extra 30 s files per soundscape: file name, what it plays, its params.
+const Map<String, List<(String, String, Map<String, double>)>> _extras = {
+  'stream': [
+    ('flow-0p1', 'flow = 0.1', {'flow': 0.1}),
+  ],
 };
 
 /// The listening set of [scapeId], built from its param list: defaults
-/// (60 s), each param at 0 and at 1 (30 s each), one 0 → 1 → 0 sweep per
-/// param (68 s), and a long defaults file of [longSeconds] (0 leaves it out).
+/// (60 s), each param at 0 and at 1 (30 s each), the soundscape's extra
+/// settings (30 s each), one 0 → 1 → 0 sweep per param (68 s), and a long
+/// defaults file of [longSeconds] (0 leaves it out).
 /// Throws [ArgumentError] for an unknown soundscape, or a [longSeconds] that
 /// is NaN or not 0 and below 6.
 List<ListeningItem> listeningSet(
@@ -98,6 +139,10 @@ List<ListeningItem> listeningSet(
   for (final p in scape.params) {
     add('${p.id}-0', '${p.id} = 0', 30, params: {p.id: 0.0});
     add('${p.id}-1', '${p.id} = 1', 30, params: {p.id: 1.0});
+  }
+  for (final (name, description, params)
+      in _extras[scapeId] ?? const <(String, String, Map<String, double>)>[]) {
+    add(name, description, 30, params: params);
   }
   for (final p in scape.params) {
     add(
