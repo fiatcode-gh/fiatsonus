@@ -90,3 +90,91 @@ The acceptance campaign ran on the vivo I2219 (Android 16) on 2026-12-01, releas
 - `notification_stop.sh` does not start playback itself.
 - The grain sweep check catches a param-change click inside a grain burst only from about −20..−6 dBFS; the grains' own crackle has no absolute limit and is judged by ear.
 - A stage-1 battery session for Ocean was not run (the proxy passed).
+
+## Sound pass 2 (ocean-sound, 2026-12-16)
+
+### Summary
+
+Unit 4 of the sound quality pass reworked how an Ocean wave ends and what lies between waves. A wave now draws back: its wash swells once more as a raised cosine late in the wash (the backwash), and the pebble drag moved into that draw-back. The wash tail thins to a hiss, the foam bubbles start with the break, the break and wash churn with fast pink and white roughness walks, an always-on far surf band fills the gaps between waves, and about a third of the waves spill instead of plunging (slower rise, duller break, no thump). Every change sits behind a constant whose neutral value leaves the output byte for byte as it was; the user picked each value by ear on the vivo's speaker and signed the result off there. Params, timing, sets, slots, the voice pool, every engine primitive, the app and the waterfall did not change.
+
+The work is on `feat/ocean-sound` after `d81a9d4` (`git log --oneline d81a9d4..`): structure at neutral values `73a5e6a`, starting values `b39f67f`, the lock `085018b` (the last code), the design doc and listening set `e0527f8`, a test-only cleanup `4c30bc4`, then this record. No new dependency. The capsules live in the local, uncommitted `.flow/evidence/<head>/`; the file named beside each number is relative to it, and `$T` is the throwaway driver in `d81a9d4/ab/tool/ocean/`.
+
+### Measured
+
+Host, seed 1, defaults unless stated. Before = `d81a9d4` (or `73a5e6a`, its structure at neutral values with byte-identical output); after = the lock `085018b` (`4c30bc4` renders the same: it changes tests only).
+
+| What | Before | After | File |
+|---|---|---|---|
+| `FMETRIC` 48 kHz | `lufs=-19.59 phone_lufs=-20.72 below500=0.596 above2k=0.128 gap=0.003 crack_s=0.00 pop_s=0.15 crest99=16.6` | `lufs=-19.28 phone_lufs=-20.41 below500=0.592 above2k=0.128 gap=0.003 crack_s=0.00 pop_s=0.15 crest99=14.0` | `73a5e6a/t02/metrics.txt`, `085018b/lock/metrics.txt` |
+| `FMETRIC` 44.1 kHz | `lufs=-19.52 phone_lufs=-20.64 below500=0.587 above2k=0.135 gap=0.002 crack_s=0.02 pop_s=0.18 crest99=16.2` | `lufs=-19.21 phone_lufs=-20.31 below500=0.581 above2k=0.134 gap=0.002 crack_s=0.00 pop_s=0.12 crest99=14.1` | same |
+| Waves solo, 48 kHz, 10–120 s | −20.52 LUFS (phone −21.60) | −20.22 (phone −21.28) | `4c30bc4/records/before-after.txt`, `085018b/lock/balance.txt` |
+| LU under the waves, standard (phone-weighted) | swell 16.017 (28.162), foam 12.971 (12.196), wind 17.015 (16.276), pebble at Beach 1 14.984 (13.935); no far surf | swell 15.844 (28.013), foam 12.978 (12.221), wind 16.842 (16.127), pebble 15.001 (13.976), far surf 18.033 (17.861) | same |
+| Full mix, 10–600 s | −20.11 LUFS (48 kHz), −19.99 (44.1 kHz) | −19.99, −19.85 | `4c30bc4/records/before-after.txt`, `085018b/lock/balance.txt` |
+| Worst DC, edges and corners | 0.00052 (44.1 kHz), 0.00054 (48 kHz) | 0.00059, 0.00060 (limit 0.001) | `73a5e6a/t02/dc.txt`, `085018b/lock/dc.txt` |
+| Largest `activeVoices` over 600 s, 48 kHz | defaults 30, every param at 1 43, none stolen | 30, 48, none stolen | `73a5e6a/t02/voices.txt`, `085018b/lock/voices.txt` |
+| 8-hour soak | — | both rates pass: at most 34 voices, peak 25805 / 25913, no fault block, no steady-phase GC, hourly groups −20.09..−19.89 (44.1 kHz) and −20.22..−20.02 (48 kHz) | `085018b/lock/soak.txt` |
+| Bench, `build/bench --scape ocean --runs 5`, alternating in one session | factor 345.35 | factor 296.20, ratio 0.858 (recorded, no verdict) | `085018b/lock/p9.txt` |
+| Host gate `build/bench --min-factor 150` | — | `PASS` (Ocean median 300.6×, waterfall 258.3×) | `085018b/lock/p9.txt` |
+| Phone-weighted spread at defaults | — | Ocean −20.41, waterfall −21.75, Stream −20.16 (its lock): 1.59 LU (limit 2) | `085018b/lock/p8.txt` |
+
+On the vivo I2219 (Android 16), release build of `4c30bc4`, 2026-12-16, phone speaker only:
+
+| Capsule | Result | Key numbers | File |
+|---|---|---|---|
+| `release-build` | PASS | APK sha256 `3b57b510287e27cedec919a36ae15acfcb83c55b27dc66d1d3261d9e2e03b4c6`, 53612911 bytes, the installed APK the same | `4c30bc4/release-build/sha256.txt`, `size.txt`, `install-record.txt` |
+| `listening` (sign-off) | PASS | all seven acceptance lines yes, switching Waterfall → Ocean → Waterfall while playing with no click or level jump: yes, nothing else noted; lines 2–7 from round 2 (D-S8) | `4c30bc4/listening/answers.txt` |
+| `cpu-p9` | PASS | 10 minutes screen off: `render_ratio_pct=15.33` (limit 20.0), `underruns=0`, `starved_us=0`, `overlaps=0`, `faults=0`, `af_underruns=0`, `process_cpu_pct=17.48`, `wall_s=602.840`, `foreground=true` | `4c30bc4/cpu-p9/report.txt`, `verdict.txt` |
+| `switch-playing` | PASS | `RESULT switches=2 underruns=0 overlaps=0 faults=0 sessions=1 starved_us=0` | `4c30bc4/switch-playing/console.txt` |
+
+- The battery stage-1 session (task 07) did not run: it runs only above 20.0 % render ratio.
+- `cpu-p9/report.txt` also prints `CPU MISS render_ratio_pct=15.33 limit_pct=5.00`: the old absolute limit, a diagnostic since unit 2c.
+- The swell's phone-weighted gap (28 LU under) is wide because it lives below the 300 Hz phone high-pass; it is judged on the standard figure.
+
+### Decisions and why
+
+- **D-S1 — Neutral first, proved twice.** Each change is written so its neutral value multiplies by exactly 1.0 or adds exactly 0.0 to the old expression. The structure landed at neutral values with Ocean's 12 render hashes equal to the `0d4e546` baseline, and after every audible commit the neutral set plus the old gains re-applied to a copy reproduced them: `NEUTRAL MATCH lines=12` at `73a5e6a`, `b39f67f` and `085018b` (`73a5e6a/t02/neutral-H1.txt`, `neutral-H2.txt`, `085018b/lock/neutral-digest.txt`). `DIGEST MATCH cases=28` throughout.
+- **D-S2 — The Ocean render hashes were replaced once.** After the listening lock, `.flow/evidence/085018b/baseline/ocean.sha256` replaces `.flow/evidence/0d4e546/baseline/ocean.sha256` as Ocean's render baseline (`085018b/baseline/README.txt`); the waterfall's stays `0d4e546/baseline/digests.txt`. The locked code renders the accepted state byte for byte: sha256 `c316f5b0e516d2e945896f44305e9069b64fd6ad67a97db3c1562a7bbb449452` for the 45 s render, in the A/B driver and at the lock (`b39f67f/ab/id.sha256.txt`, `085018b/lock/lock.txt`). A further change to Ocean's output needs the user's approval.
+- **D-S3 — Pebble weights, not a mixture share.** The pebble drive is `size·(uprush weight·(1 − x)² + backwash weight·bump(x))`. The mixture `(1 − m)·(1 − x)² + m·bump(x)` lost 1.3–4.8 LU at m 0.5–0.9 and would have needed a Pebble gain of 4.5–7.0, above `VoicePool`'s level cap of 4 (planning probe); the separate weights keep it at 3.27, and a recipe test pins `pebbleGain × pebbleMaxLevel ≤ 4`. The drives are clamped to 1 before they set a rate, so the voice budget (34.8 ≤ 0.6 × 61) holds.
+- **D-S4 — Foam in the break, then a re-trim.** The foam drive rises with the break (`size·Foam break·s`), so the bubbles start at the break. Alone, Foam break 1.0 raised the foam +2.80 LU (planning probe); at the starting values, every group on and the gains untrimmed, the foam sat 10.055 LU under the waves (target 13), and rule T took Foam gain 0.197 → 0.14 → 0.137 to 12.956 (`73a5e6a/t02/balance.txt`). So the wash foam plays about 3 dB quieter than before, under the louder break foam.
+- **D-S5 — Roughness, far surf, spilling waves.** Roughness: the pink and white amounts take `1 + 0.15·e·walk`, a 5–15 Hz walk per slot and colour (salts 10–15), `e` the break rise, then `1 − x`. Far surf: a `FlutterBand` of pink noise at 600 Hz, Q 0.5, slow walk only (depth 0.3, 0.05–0.15 Hz), salt 9, gain 0.0193 for 18 LU under the waves. Spilling: a type draw (salt 8) for every wave, also when no slot is free; under Spill share 0.35 the wave rises three times slower, breaks at 0.7 × its low-pass and never thumps. New consumers take new salts, so no older draw sequence moved.
+- **D-S6 — The picks.** Round 1 on the vivo's speaker (45 s files at −20 LUFS, each group against its anchor): backwash C (0.35), tail B (Wash pink end 0.25), break B (Foam break 1.0, Rough depth 0.15), far surf B (18 LU under), types B (Spill share 0.35), pebbles A (0.5, 1.0), each answered better than the anchor (`b39f67f/ab/round1/answers.txt`). Round 2, the combined state, got yes on every line and ACCEPT; no nudge (`b39f67f/ab/round2/answers.txt`, `picks.txt`). Rule T on the combined state moved only the pebble gain, 3.48 → 3.27 (`b39f67f/ab/round2/balance-R2.txt`); the lock landed exactly the round 2 constants (`085018b/lock/lock.txt`).
+- **D-S7 — The size-click negative runs at Beach 1, Distance 1 (contract amendment, with the user, 2026-12-16).** At Beach 1 and the default Distance, backwash pebbles firing at the click instant masked the −20 dBFS click on a Size change: ratio 0.977 / 1.171 at 44.1 / 48 kHz, where pebbles at neutral weights gave 14.56 / 14.23. At Distance 1 the grain bus is quiet: 30.526 / 34.200 (`73a5e6a/t02/balance.txt`). The click amplitude, the detector, the 1.25 tolerance and the positive sweeps (pebbles on, Beach 1) did not change. Accepted limit: at Beach 1 and the default Distance, the size sweep cannot tell a click on a Size change from backwash pebbles.
+- **D-S8 — The sign-off reused the round 2 answers (plan amendment A2, with the user).** Round 2's lines 1–6 are the sign-off's lines 2–7, and the locked code renders the accepted state byte for byte, so only the 10-minute line, the switch in the app and "anything else" were asked on the release build (`4c30bc4/listening/answers.txt`).
+- **D-S9 — The host bench ratio is recorded, not judged (parent P9 amended with the user, 2026-12-16).** The ratio against `d81a9d4` is 0.858 and gates nothing; the host gate is `build/bench --min-factor 150`, which passes. The phone rule judges: `render_ratio_pct` at most 20.0 with zero underruns (15.33).
+- **D-S10 — Round states capped the pebble gain at 4.0.** Where rule T asked for more (K-B 4.03, K-C 4.11, so also P-0), the round state used 4.0, about 0.07 / 0.24 LU under the pebble target, inside the ± 0.5 re-check (`b39f67f/ab/balance/K-B.cap.txt`, `K-C.cap.txt`). The accepted state needs 3.27.
+
+### Rejected candidates and alternatives
+
+Every candidate passed screening and was offered; none was left out (`b39f67f/ab/screen/`, `round1/questions.txt`). Not picked in round 1, by ear:
+
+- Backwash A (0.15) and B (0.25).
+- Tail A (0.35) and C (0.15).
+- Break A (0.5, 0.15) and C (1.0, 0.25).
+- Far surf A (20 LU under) and C (15 LU under).
+- Types A (0.2) and C (0.5).
+- Pebbles P-0 (1.0, 0.0: the old drive), B (0.3, 1.0) and C (0.15, 1.0).
+
+Not done:
+
+- The pebble mixture share (D-S3).
+- A half-period bubble attack against the foam's DC (the Stream unit's remedy): it changes the foam sound outside this unit's list, and the DC stayed under its limit.
+- Lowering `stressGain`: Ocean's check settings stayed, and 0.49 passes.
+- A DC-blocking filter, a third filter per wave, a filter moving inside a grain: outside the contract.
+- A committed A/B tool: the driver stays in `.flow/evidence/d81a9d4/ab/tool/ocean/`.
+
+### Traps
+
+- **Backwash pebbles hide a click.** A click detector over the grains-only render cannot tell a param-change click from a pebble burst at the same instant; pick a host where the grain bus is quiet (D-S7).
+- **The guided form misdescribed the pebble candidates.** It said "A: mostly on the uprush; B: more drag on the backwash; C: most drag on the backwash", but A–C all carry the full backwash weight 1.0 and differ only in how much uprush clicking stays (A the most). The pick was made by ear, and the user was told the real meaning (`b39f67f/ab/round1/answers.txt`). Describe a candidate from its values, not from its intent.
+- **Pebble balance moves with the backwash.** Larger backwash levels need more Pebble gain for the same balance and ran into the cap of 4 (D-S10).
+- **Foam drive concentrates in the break.** Foam break 1.0 raised the foam +2.80 LU, so a foam change needs rule T again (D-S4).
+
+### Margins worth watching
+
+- **Stress peak.** The fade-law check's 55 s default render at `stressGain` 0.49 peaks at 14835 at 44.1 kHz and 12906 at 48 kHz against its 16000 limit (measured at `b39f67f`, kept in `ocean_checks_test.dart`): 1165 below it at 44.1 kHz, about 0.66 dB (12049 before this unit). A louder Ocean will hit it first at 44.1 kHz.
+- **DC.** The worst edge or corner is 0.00059 / 0.00060 against the 0.001 limit (`085018b/lock/dc.txt`), up from 0.00052 / 0.00054: about 0.0004 left, at Size 1, Rhythm 1, Distance 0. More foam (gain or drive) uses it up first; the remedy is the half-period attack, a user decision.
+
+### Open
+
+- The stress peak was not re-measured at the lock; the lock changed only the backwash and pebble constants, and the fade-law check passes at `085018b`.
+- A battery session for Ocean was not run (the proxy passed).

@@ -25,6 +25,7 @@ OceanWave _wave(
   double brk = 0.5,
   double wash = 4.0,
   bool thump = false,
+  bool spilling = false,
 }) => OceanWave()
   ..prepare(rate)
   ..begin(
@@ -42,10 +43,18 @@ OceanWave _wave(
     thumpDecaySeconds: 0.7,
     brownChannel: 1,
     brownPos: 3000,
+    spilling: spilling,
   );
 
-/// Renders [wave] alone for [blocks] blocks and returns the joined bus.
-(Float32List, Float32List) _render(OceanWave wave, NoiseBank bank, int blocks) {
+/// Renders [wave] alone for [blocks] blocks with the roughness walks held
+/// at [pinkWalk]/[whiteWalk] and returns the joined bus.
+(Float32List, Float32List) _render(
+  OceanWave wave,
+  NoiseBank bank,
+  int blocks, {
+  double pinkWalk = 0.0,
+  double whiteWalk = 0.0,
+}) {
   final left = Float32List(blocks * kBlockFrames);
   final right = Float32List(blocks * kBlockFrames);
   final bl = Float32List(kBlockFrames);
@@ -53,7 +62,15 @@ OceanWave _wave(
   for (var b = 0; b < blocks; b++) {
     bl.fillRange(0, kBlockFrames, 0.0);
     br.fillRange(0, kBlockFrames, 0.0);
-    wave.render(bank, bl, br, kBlockFrames, audible: true);
+    wave.render(
+      bank,
+      bl,
+      br,
+      kBlockFrames,
+      audible: true,
+      pinkWalk: pinkWalk,
+      whiteWalk: whiteWalk,
+    );
     left.setAll(b * kBlockFrames, bl);
     right.setAll(b * kBlockFrames, br);
   }
@@ -91,11 +108,37 @@ void main() {
         expect(w.levelAt(b + k), closeTo(1.0, 1e-12));
         expect(
           w.levelAt(b + k + w.washFrames ~/ 2),
-          closeTo(math.pow(0.5, OceanRecipe.washCurve), 1e-3),
+          closeTo(
+            math.pow(0.5, OceanRecipe.washCurve) +
+                OceanRecipe.backwashLevel * OceanRecipe.backwashBump(0.5),
+            1e-3,
+          ),
         );
         expect(w.levelAt(end), 0.0);
         expect(w.levelAt(end + 1000), 0.0);
         expect(w.levelAt(end - 1), greaterThan(0.0));
+      });
+
+      test('the backwash bump peaks at backwashCentre', () {
+        final w = _wave(rate);
+        final b = w.buildFrames;
+        final k = w.breakFrames;
+        final wash = w.washFrames;
+        const c = OceanRecipe.backwashCentre;
+        const h = OceanRecipe.backwashHalfWidth;
+        expect(
+          w.levelAt(b + k + (c * wash).round()),
+          closeTo(
+            math.pow(1.0 - c, OceanRecipe.washCurve) +
+                OceanRecipe.backwashLevel,
+            1e-3,
+          ),
+        );
+        expect(
+          w.levelAt(b + k + ((c - h) * wash).round()),
+          closeTo(math.pow(1.0 - (c - h), OceanRecipe.washCurve), 1e-3),
+        );
+        expect(w.levelAt(w.lengthFrames), 0.0);
       });
 
       test('low-pass follows the shape table', () {
@@ -129,8 +172,8 @@ void main() {
         expect(w.whiteAt(w.lengthFrames), 0.0);
       });
 
-      test('pink amount falls to surfPink in the break and stays in the '
-          'wash', () {
+      test('pink amount falls to surfPink in the break and moves to '
+          'washPinkEnd in the wash', () {
         final w = _wave(rate);
         final b = w.buildFrames;
         final k = w.breakFrames;
@@ -139,7 +182,14 @@ void main() {
         expect(w.pinkAt(b), closeTo(1.0, 1e-12));
         expect(w.pinkAt(b + r), closeTo(OceanRecipe.surfPink, 1e-12));
         expect(w.pinkAt(b + k), closeTo(OceanRecipe.surfPink, 1e-12));
-        expect(w.pinkAt(w.lengthFrames), closeTo(OceanRecipe.surfPink, 1e-12));
+        expect(
+          w.pinkAt(b + k + w.washFrames ~/ 2),
+          closeTo((OceanRecipe.surfPink + OceanRecipe.washPinkEnd) / 2, 1e-9),
+        );
+        expect(
+          w.pinkAt(w.lengthFrames),
+          closeTo(OceanRecipe.washPinkEnd, 1e-12),
+        );
       });
 
       test('the wash low-pass never rises above the break low-pass', () {
@@ -160,19 +210,135 @@ void main() {
             thumpDecaySeconds: 0.7,
             brownChannel: 1,
             brownPos: 3000,
+            spilling: false,
           );
         expect(w.lowPassHzAt(w.lengthFrames), closeTo(5000, 1e-9));
       });
 
-      test('foam drive is size at the wash start and 0 outside the wash', () {
+      test('foam drive: 0 in the build, size × foamBreak × s in the break, '
+          'size × (1 − x)² in the wash', () {
         final w = _wave(rate);
         final b = w.buildFrames;
         final k = w.breakFrames;
+        final r = w.riseFrames;
         expect(w.foamDriveAt(0), 0.0);
-        expect(w.foamDriveAt(b + k - 1), 0.0);
+        expect(w.foamDriveAt(b - 1), 0.0);
+        expect(w.foamDriveAt(b), 0.0);
+        expect(
+          w.foamDriveAt(b + r),
+          closeTo(_size * OceanRecipe.foamBreak, 1e-12),
+        );
+        expect(
+          w.foamDriveAt(b + k - 1),
+          closeTo(_size * OceanRecipe.foamBreak, 1e-12),
+        );
         expect(w.foamDriveAt(b + k), closeTo(_size, 1e-12));
         expect(w.foamDriveAt(w.lengthFrames), 0.0);
         expect(w.foamDriveAt(w.lengthFrames + 5), 0.0);
+      });
+
+      test('pebble drive: uprush and backwash weights over the wash, 0 '
+          'elsewhere', () {
+        final w = _wave(rate);
+        final b = w.buildFrames;
+        final k = w.breakFrames;
+        const c = OceanRecipe.backwashCentre;
+        expect(w.pebbleDriveAt(0), 0.0);
+        expect(w.pebbleDriveAt(b + k - 1), 0.0);
+        expect(
+          w.pebbleDriveAt(b + k),
+          closeTo(_size * OceanRecipe.pebbleUprushWeight, 1e-12),
+        );
+        expect(
+          w.pebbleDriveAt(b + k + (c * w.washFrames).round()),
+          closeTo(
+            _size *
+                (OceanRecipe.pebbleUprushWeight * math.pow(1.0 - c, 2) +
+                    OceanRecipe.pebbleBackwashWeight),
+            1e-3,
+          ),
+        );
+        expect(w.pebbleDriveAt(w.lengthFrames), 0.0);
+      });
+
+      test('a spilling wave rises slower, breaks duller and never '
+          'thumps', () {
+        final slow = _wave(rate, brk: 1.0, spilling: true);
+        expect(
+          slow.riseFrames,
+          (OceanRecipe.spillRiseFactor * OceanRecipe.breakRiseSeconds * rate)
+              .round(),
+        );
+        final short = _wave(rate, brk: 0.5, spilling: true);
+        expect(short.riseFrames, short.breakFrames ~/ 2);
+        expect(
+          slow.lowPassHzAt(slow.buildFrames + slow.riseFrames),
+          closeTo(_breakHz * OceanRecipe.spillBreakHzFactor, 1e-9),
+        );
+        final capped = OceanWave()
+          ..prepare(rate)
+          ..begin(
+            offset: 0,
+            size: _size,
+            buildSeconds: 2.0,
+            breakSeconds: 0.5,
+            washSeconds: 4.0,
+            pan: 0.2,
+            breakHz: 3000,
+            washEndHz: 2500,
+            pinkPos: 1000,
+            whitePos: 2000,
+            thump: false,
+            thumpDecaySeconds: 0.7,
+            brownChannel: 1,
+            brownPos: 3000,
+            spilling: true,
+          );
+        expect(capped.lowPassHzAt(capped.lengthFrames), closeTo(2100, 1e-9));
+        const offset = 37;
+        final bank = _bank(rate);
+        final thumped = _wave(
+          rate,
+          offset: offset,
+          spilling: true,
+          thump: true,
+        );
+        final blocks = _blocksFor(thumped, offset);
+        final a = _render(thumped, bank, blocks);
+        final b = _render(
+          _wave(rate, offset: offset, spilling: true),
+          bank,
+          blocks,
+        );
+        expect(a.$1, orderedEquals(b.$1));
+        expect(a.$2, orderedEquals(b.$2));
+      });
+
+      test('roughness walks leave the build alone and move the break and '
+          'the wash', () {
+        const offset = 37;
+        final bank = _bank(rate);
+        final w = _wave(rate, offset: offset);
+        final blocks = _blocksFor(w, offset);
+        final rough = _render(w, bank, blocks, pinkWalk: 1.0, whiteWalk: -1.0);
+        final plain = _render(_wave(rate, offset: offset), bank, blocks);
+        final frames =
+            ((offset + w.buildFrames) ~/ kBlockFrames) * kBlockFrames;
+        expect(frames, greaterThan(0));
+        expect(
+          rough.$1.sublist(0, frames),
+          orderedEquals(plain.$1.sublist(0, frames)),
+        );
+        expect(
+          rough.$2.sublist(0, frames),
+          orderedEquals(plain.$2.sublist(0, frames)),
+        );
+        final peak = offset + w.buildFrames + w.riseFrames;
+        var moved = false;
+        for (var i = peak; i < rough.$1.length && !moved; i++) {
+          moved = rough.$1[i] != plain.$1[i] || rough.$2[i] != plain.$2[i];
+        }
+        expect(moved, isTrue);
       });
 
       test('a wave alone is 0 before its offset and ends on its length', () {
@@ -194,15 +360,17 @@ void main() {
         expect(w.isActive, isFalse);
         expect(w.isQuiet, isTrue);
         expect(w.foamDrive, 0.0);
+        expect(w.pebbleDrive, 0.0);
       });
 
       test('foamDrive reads the end of the last rendered block', () {
         final w = _wave(rate, build: 1.5, brk: 0.3, wash: 3);
         final bank = _bank(rate);
-        final washStart = w.buildFrames + w.breakFrames;
-        _render(w, bank, washStart ~/ kBlockFrames - 1);
+        final inBuild = w.buildFrames ~/ kBlockFrames - 1;
+        _render(w, bank, inBuild);
         expect(w.foamDrive, 0.0);
-        _render(w, bank, 4);
+        final inWash = (w.buildFrames + w.breakFrames) ~/ kBlockFrames + 4;
+        _render(w, bank, inWash - inBuild);
         expect(w.foamDrive, greaterThan(0.0));
         expect(w.foamDrive, lessThanOrEqualTo(_size));
       });
@@ -240,6 +408,7 @@ void main() {
         expect(w.isActive, isFalse);
         expect(w.isQuiet, isTrue);
         expect(w.foamDrive, 0.0);
+        expect(w.pebbleDrive, 0.0);
         final (l, r) = _render(w, bank, 2);
         expect(l, everyElement(0.0));
         expect(r, everyElement(0.0));

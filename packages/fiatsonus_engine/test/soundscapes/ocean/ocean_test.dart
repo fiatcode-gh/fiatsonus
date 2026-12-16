@@ -336,6 +336,34 @@ void main() {
         expect(most, greaterThan(0));
       });
 
+      test('far surf is audible alone at every slider\'s ends', () {
+        final ids = [for (final s in OceanRecipe.params) s.id];
+        for (final p in [
+          <String, double>{},
+          {for (final id in ids) id: 0.0},
+          {for (final id in ids) id: 1.0},
+        ]) {
+          final run = renderMaster(
+            Ocean(solo: {OceanLayer.farSurf}),
+            rate: rate,
+            seconds: 30,
+            params: p,
+          );
+          expect(run.lufs(5, 30), greaterThanOrEqualTo(-60), reason: '$p');
+        }
+        final o = _make(rate, solo: {OceanLayer.farSurf});
+        _render(o, _blocks(rate, 2));
+        expect(o.blocksRendered(OceanLayer.farSurf), greaterThan(0));
+      });
+
+      test('reset clears the far surf band', () {
+        final o = _make(rate, solo: {OceanLayer.farSurf});
+        _render(o, _blocks(rate, 6));
+        expect(o.isQuiet, isFalse);
+        o.reset();
+        expect(o.isQuiet, isTrue);
+      });
+
       test('foam bubbles sit below 2 kHz', () {
         final o = _make(rate, solo: {OceanLayer.foam}, params: {'distance': 0});
         final (l, _) = _render(o, _blocks(rate, 60));
@@ -471,6 +499,66 @@ void main() {
       });
     });
   }
+
+  test('wave start blocks stay those of the recipe before the sound pass', () {
+    expect(
+      _startBlocks(_make(48000, solo: {}), _blocks(48000, 300)).take(20),
+      orderedEquals([
+        451, 1970, 4386, 6560, 8361, 9933, 11665, 13846, 15009, 18089, //
+        20666, 23255, 24810, 27008, 28870, 31427, 33916, 35532, 37752, 40744,
+      ]),
+    );
+  });
+
+  test('spilling waves are about spillShare of all waves over 30 '
+      'minutes', () {
+    final o = _make(48000, solo: {});
+    _startBlocks(o, _blocks(48000, 1800));
+    expect(o.wavesStarted, greaterThan(100));
+    expect(
+      o.spillsStarted / o.wavesStarted,
+      closeTo(OceanRecipe.spillShare, 0.1),
+    );
+  });
+
+  test('pebble drive stays in 0..1 and only runs while the foam drive '
+      'does', () {
+    final o = _make(48000, params: {'size': 1, 'rhythm': 1, 'beach': 1});
+    final bl = Float32List(kBlockFrames);
+    final br = Float32List(kBlockFrames);
+    for (var b = 0; b < _blocks(48000, 120); b++) {
+      o.render(bl, br, kBlockFrames);
+      final p = o.pebbleDrive;
+      expect(p, inInclusiveRange(0.0, 1.0), reason: 'block $b');
+      if (p > 0.0) expect(o.washDrive, greaterThan(0.0), reason: 'block $b');
+    }
+  });
+
+  test('solo stems sum to the full render', () {
+    final blocks = _blocks(48000, 30);
+    const params = {'beach': 1.0};
+    final full = _render(_make(48000, params: params), blocks);
+    final sumL = Float64List(full.$1.length);
+    final sumR = Float64List(full.$2.length);
+    for (final layer in OceanLayer.values) {
+      final (l, r) = _render(
+        _make(48000, solo: {layer}, params: params),
+        blocks,
+      );
+      for (var i = 0; i < l.length; i++) {
+        sumL[i] += l[i];
+        sumR[i] += r[i];
+      }
+    }
+    var worst = 0.0;
+    for (var i = 0; i < sumL.length; i++) {
+      final dl = (sumL[i] - full.$1[i]).abs();
+      final dr = (sumR[i] - full.$2[i]).abs();
+      if (dl > worst) worst = dl;
+      if (dr > worst) worst = dr;
+    }
+    expect(worst, lessThanOrEqualTo(1e-4));
+  });
 
   test('voices stay within the budget over 10 minutes at full busyness', () {
     final o = _make(

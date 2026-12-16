@@ -253,7 +253,7 @@ void main() {
           .where((l) => l.startsWith('  [ ] '))
           .toList();
       final questions = _docAcceptance('ocean');
-      expect(questions, hasLength(3));
+      expect(questions, hasLength(7));
       expect(signOff, hasLength(questions.length));
       for (var i = 0; i < signOff.length; i++) {
         expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));

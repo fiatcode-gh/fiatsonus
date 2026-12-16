@@ -44,6 +44,23 @@ const Map<String, List<(String, String)>> _signOff = {
       'Foam fizz sounds like bubbles, not like radio static.',
       '01-defaults.wav, 06-distance-0.wav',
     ),
+    (
+      'After the uprush the water audibly draws back, and it does not sound '
+          'like a second wave.',
+      '01-defaults.wav, 03-size-1.wav',
+    ),
+    (
+      'The end of the wash is a thin hiss, not static.',
+      '01-defaults.wav, 06-distance-0.wav',
+    ),
+    (
+      'No thunder; no boiling under the break.',
+      '03-size-1.wav, 06-distance-0.wav, 12-sweep-size.wav',
+    ),
+    (
+      'Between waves there is a far sea, not silence and not a steady hiss.',
+      '02-size-0.wav, 10-wind-0.wav, 17-defaults-long.wav',
+    ),
   ],
   'stream': [
     (
