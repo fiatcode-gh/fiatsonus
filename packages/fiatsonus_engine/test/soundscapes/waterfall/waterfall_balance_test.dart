@@ -7,8 +7,8 @@ import '../../checks/soundscape_checks.dart';
 /// LU under the roar solo for each new layer (PLAN K3).
 const _targets = {
   WaterfallLayer.motion: 9.0,
-  WaterfallLayer.weight: 11.0,
-  WaterfallLayer.pool: 15.0,
+  WaterfallLayer.weight: 8.0,
+  WaterfallLayer.pool: 12.0,
 };
 
 const _fullLufs = -20.0;

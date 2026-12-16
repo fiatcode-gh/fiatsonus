@@ -27,10 +27,10 @@ abstract final class WaterfallRecipe {
   static const double textureGain = 1.4;
   static const double textureDistanceDb = -12.0;
   static const double wetGain = 0.5;
-  static const double outputTrim = 0.709;
+  static const double outputTrim = 0.687;
   static const double motionGain = 0.298;
-  static const double weightGain = 0.587;
-  static const double poolGain = 0.186;
+  static const double weightGain = 0.829;
+  static const double poolGain = 0.263;
 
   /// Depth of the clump walk on the texture rate; 0 keeps the rate constant.
   static const double clumpDepth = 0.5;

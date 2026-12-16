@@ -158,10 +158,10 @@ void main() {
     expect(WaterfallRecipe.textureGain, 1.4);
     expect(WaterfallRecipe.textureDistanceDb, -12.0);
     expect(WaterfallRecipe.wetGain, 0.5);
-    expect(WaterfallRecipe.outputTrim, 0.709);
+    expect(WaterfallRecipe.outputTrim, 0.687);
     expect(WaterfallRecipe.motionGain, 0.298);
-    expect(WaterfallRecipe.weightGain, 0.587);
-    expect(WaterfallRecipe.poolGain, 0.186);
+    expect(WaterfallRecipe.weightGain, 0.829);
+    expect(WaterfallRecipe.poolGain, 0.263);
     expect(WaterfallRecipe.clumpDepth, 0.5);
     expect(WaterfallRecipe.motionSlowDepth, 0.6);
     expect(WaterfallRecipe.motionFastDepth, 0.3);
