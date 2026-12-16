@@ -198,17 +198,20 @@ void main() {
     expect(StreamRecipe.capPitch(500, xi), 500);
   });
 
-  test('the centre cap folds in the run limit and the largest rise', () {
-    expect(
-      StreamRecipe.spotCentreCapHz *
-          StreamRecipe.pitchRunRatio *
-          (1 + math.ln10 * StreamRecipe.bubbleRiseMax),
-      closeTo(StreamRecipe.pitchCapHz, 1e-9),
-    );
-  });
+  test(
+    'the centre cap folds in the pitch range limit and the largest rise',
+    () {
+      expect(
+        StreamRecipe.spotCentreCapHz *
+            StreamRecipe.pitchSpreadRatio *
+            (1 + math.ln10 * StreamRecipe.bubbleRiseMax),
+        closeTo(StreamRecipe.pitchCapHz, 1e-9),
+      );
+    },
+  );
 
   test('sine bubbles stay under the pitch cap', () {
-    final a = math.log(StreamRecipe.pitchRunRatio);
+    final a = math.log(StreamRecipe.pitchSpreadRatio);
     const grid = [0.0, 0.25, 0.5, 0.75, 1.0];
     for (final p in grid) {
       for (final s in grid) {

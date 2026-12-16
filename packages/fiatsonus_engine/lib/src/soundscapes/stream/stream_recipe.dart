@@ -39,9 +39,9 @@ abstract final class StreamRecipe {
   /// Highest frequency a sine bubble may reach (where it has decayed 20 dB).
   static const double pitchCapHz = 2400;
 
-  /// A bubble's pitch lies within `1 / pitchRunRatio..pitchRunRatio` of the
+  /// A bubble's pitch lies within `1 / pitchSpreadRatio..pitchSpreadRatio` of the
   /// spot's centre.
-  static const double pitchRunRatio = 1.15;
+  static const double pitchSpreadRatio = 1.15;
 
   /// Spot rate walk depth at rockiness 0.4: `spotWalkDepth × (0.6 + k)`.
   static const double spotWalkDepth = 0.3;
@@ -186,10 +186,10 @@ abstract final class StreamRecipe {
   static double sizeShift(double s) =>
       _sizeShiftBase * powD(_sizeShiftEnd / _sizeShiftBase, _unit(s));
 
-  /// Highest spot centre: a centre here, at the top of its run and with the
-  /// largest rise, reaches [pitchCapHz] once it has decayed 20 dB.
+  /// Highest spot centre: a centre here, at the top of its pitch range and
+  /// with the largest rise, reaches [pitchCapHz] once it has decayed 20 dB.
   static double get spotCentreCapHz =>
-      pitchCapHz / (pitchRunRatio * (1 + math.ln10 * bubbleRiseMax));
+      pitchCapHz / (pitchSpreadRatio * (1 + math.ln10 * bubbleRiseMax));
 
   /// Bubble centre of a spot at [pitch] for size [s], capped at
   /// [spotCentreCapHz].

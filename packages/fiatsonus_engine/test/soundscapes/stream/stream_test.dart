@@ -1,15 +1,16 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:fiatsonus_engine/offline.dart';
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
 import 'package:fiatsonus_engine/src/primitives/noise_table.dart';
 import 'package:fiatsonus_engine/src/primitives/rng.dart';
 import 'package:fiatsonus_engine/src/soundscapes/stream/stream_recipe.dart';
 import 'package:fiatsonus_engine/src/soundscapes/stream/stream_soundscape.dart';
-import 'package:fiatsonus_engine/src/tooling/texture_metrics.dart';
 import 'package:test/test.dart';
 
 import '../../checks/soundscape_checks.dart';
+import '../../support/recording_sink.dart';
 import '../../support/signals.dart';
 import '../../support/spot_windows.dart';
 
@@ -572,5 +573,24 @@ void main() {
     spreads.forEach((what, spread) {
       expect(spread, lessThanOrEqualTo(2.0), reason: what);
     });
+  });
+
+  // The spot pitch draw keeps two discarded values for seed stability.
+  test('seed 1 renders the same bytes (keeps every random draw)', () async {
+    final sink = RecordingSink();
+    await renderOffline(
+      const RenderJob(scapeId: 'stream', seed: 1, seconds: 6),
+      sink,
+    );
+    var hash = 0xcbf29ce484222325; // FNV-1a 64 over the 16-bit samples
+    var absSum = 0;
+    for (final v in sink.data) {
+      hash = ((hash ^ (v & 0xff)) * 0x100000001b3) & 0xffffffffffffffff;
+      hash = ((hash ^ ((v >> 8) & 0xff)) * 0x100000001b3) & 0xffffffffffffffff;
+      absSum += v.abs();
+    }
+    expect(sink.data.length, 576000);
+    expect(absSum, 423679810);
+    expect(hash, -553850077498834177);
   });
 }

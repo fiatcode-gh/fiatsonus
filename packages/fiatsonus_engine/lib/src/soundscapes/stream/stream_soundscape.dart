@@ -72,8 +72,8 @@ final class StreamSoundscape implements Soundscape {
   List<Rng> _values = const [];
   List<Modulator> _walks = const [];
 
-  /// Largest pitch offset either way, `ln pitchRunRatio`.
-  static final double _pitchLimit = math.log(StreamRecipe.pitchRunRatio);
+  /// Largest pitch offset either way, `ln pitchSpreadRatio`.
+  static final double _pitchLimit = math.log(StreamRecipe.pitchSpreadRatio);
 
   /// Bubble centre of each spot for the current size.
   final Float64List _centre = Float64List(StreamSpots.maxCount);
