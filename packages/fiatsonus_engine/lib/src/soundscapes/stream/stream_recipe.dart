@@ -44,10 +44,10 @@ abstract final class StreamRecipe {
   static const double pitchRunRatio = 1.15;
 
   /// Share of bubbles whose pitch offset is drawn free of the run.
-  static const double gurgleFreeShare = 0.35;
+  static const double gurgleFreeShare = 1.0;
 
   /// Share of a mean gap that every gap between a spot's bubbles keeps.
-  static const double gurgleRegularity = 0.4;
+  static const double gurgleRegularity = 0;
 
   /// Spot rate walk depth at rockiness 0.4: `spotWalkDepth × (0.6 + k)`.
   static const double spotWalkDepth = 0.3;
