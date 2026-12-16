@@ -241,7 +241,7 @@ A waterfall is a thick, steady roar with a deep body and fine spray. It's the ea
 | Spray | White noise → high-pass 4 kHz. Gain 1.0 × Spray. Random walk on level (depth 15%, 0.1–0.4 Hz). | Gusts of mist. Off at Spray 0. |
 | Texture | Dense noise-burst grains from white noise: band-pass 800–4,000 Hz (log-uniform), Q 0.7–1.2, 5–30 ms (attack 1.5–2 ms, exponential decay), 100–400 per second, level 0.6–1.0, pan −0.9 to +0.9. Texture gain 1.4. | Stops the roar from sounding like static. Spread wide. |
 | Distance stage | Whole mix → low-pass (Distance) → reverb send (RT60 1.6 s, damping 4 kHz, wet 0.5) → level. | One low-pass and one reverb for the soundscape. |
-| Output | Output trim 0.78 → width (mid/side). | The trim sets −20 LUFS at default params. |
+| Output | Output trim 0.709 → width (mid/side). | The trim sets −20 LUFS at default params. |
 | Placement | Roar, body and spray use decorrelated left and right noise (independent channels) for width. Width control blends the whole output toward mono. | No moving sources. |
 
 **Params**

@@ -54,6 +54,7 @@ final class Waterfall implements Soundscape {
   Modulator _roarMod = Modulator(Rng(0), minHz: 1, maxHz: 1);
   Modulator _sprayMod = Modulator(Rng(0), minHz: 1, maxHz: 1);
   GrainCloud _cloud = GrainCloud(Rng(0));
+  int _textureGrains = 0;
   final VoicePool _texturePool = VoicePool(
     capacity: WaterfallRecipe.textureVoices,
   );
@@ -156,6 +157,9 @@ final class Waterfall implements Soundscape {
 
   /// Voices stolen from either pool since construction; diagnostics only.
   int get stolenVoices => _texturePool.stolenCount + _bubblePool.stolenCount;
+
+  /// Texture grains spawned since construction; diagnostics.
+  int get textureGrains => _textureGrains;
 
   /// True when every filter state and the reverb memory are exactly 0.0 and
   /// no voice is active. Scans the reverb memory: diagnostics only, never
@@ -483,6 +487,7 @@ final class Waterfall implements Soundscape {
       final position = rng.nextU32() % white.length;
       final cap = length * WaterfallRecipe.grainAttackMaxShare;
       final attack = drawnAttack < cap ? drawnAttack : cap;
+      _textureGrains++;
       _texturePool.spawn(
         white,
         channel,

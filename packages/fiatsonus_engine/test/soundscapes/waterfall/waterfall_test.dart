@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/src/core/engine_constants.dart';
+import 'package:fiatsonus_engine/src/primitives/grain_cloud.dart';
 import 'package:fiatsonus_engine/src/primitives/noise_table.dart';
 import 'package:fiatsonus_engine/src/primitives/rng.dart';
 import 'package:fiatsonus_engine/src/primitives/smoother.dart';
 import 'package:fiatsonus_engine/src/soundscapes/waterfall/waterfall.dart';
+import 'package:fiatsonus_engine/src/soundscapes/waterfall/waterfall_recipe.dart';
 import 'package:test/test.dart';
 
 import '../../support/signals.dart';
@@ -136,9 +138,131 @@ double _stepRatio(
   return early / later;
 }
 
+/// M3: p95 - p5 of the 100 ms stereo power levels (dB) of a 60 s render of
+/// [layer]'s solo at 48 kHz, from 2 s on.
+double _movementDb(WaterfallLayer layer) {
+  const rate = 48000;
+  const window = 4800;
+  final levels = <double>[];
+  var acc = 0.0;
+  var n = 0;
+  final (l, r) = _render(_make(rate, solo: {layer}), _blocks(rate, 60));
+  for (var i = 0; i < l.length; i++) {
+    acc += l[i] * l[i] + r[i] * r[i];
+    if (++n == window) {
+      levels.add(10 * math.log(acc / n + 1e-20) / math.ln10);
+      acc = 0.0;
+      n = 0;
+    }
+  }
+  final sorted = levels.sublist(_at(rate, 2) ~/ window)..sort();
+  return sorted[(0.95 * sorted.length).floor()] -
+      sorted[(0.05 * sorted.length).floor()];
+}
+
+/// M5: sample variance / mean of per-4,800-frame start counts, from 2 s on.
+/// [renderBlock] renders one block and returns the starts counted so far.
+double _dispersion(int Function() renderBlock) {
+  const rate = 48000;
+  const window = 4800;
+  final counts = <int>[];
+  var frames = 0;
+  var last = 0;
+  for (var b = 0; b < _blocks(rate, 62); b++) {
+    final total = renderBlock();
+    frames += kBlockFrames;
+    if (frames >= window) {
+      frames -= window;
+      counts.add(total - last);
+      last = total;
+    }
+  }
+  final c = counts.sublist(_at(rate, 2) ~/ window);
+  final mean = c.reduce((a, b) => a + b) / c.length;
+  var sum = 0.0;
+  for (final x in c) {
+    sum += (x - mean) * (x - mean);
+  }
+  return sum / (c.length - 1) / mean;
+}
+
 void main() {
+  test(
+    'the motion moves',
+    () {
+      final motion = _movementDb(WaterfallLayer.motion);
+      final roar = _movementDb(WaterfallLayer.roar);
+      print(
+        'M3 motion ${motion.toStringAsFixed(2)} dB, '
+        'roar ${roar.toStringAsFixed(2)} dB',
+      );
+      expect(motion, greaterThanOrEqualTo(3.0));
+      expect(roar, lessThanOrEqualTo(1.5));
+    },
+    skip: soundingWaterfallLayers().contains(WaterfallLayer.motion)
+        ? null
+        : 'motion off (gain 0)',
+  );
+
+  test('the texture rate clumps', () {
+    final w = _make(48000, solo: {WaterfallLayer.texture});
+    final bl = Float32List(kBlockFrames);
+    final br = Float32List(kBlockFrames);
+    final texture = _dispersion(() {
+      w.render(bl, br, kBlockFrames);
+      return w.textureGrains;
+    });
+    final cloud = GrainCloud(Rng(Rng.mix(1, 4)))
+      ..prepare(48000)
+      ..rate = 250;
+    var starts = 0;
+    final constant = _dispersion(() {
+      while (cloud.nextStart(kBlockFrames) >= 0) {
+        starts++;
+      }
+      return starts;
+    });
+    print(
+      'M5 texture ${texture.toStringAsFixed(2)}, '
+      'constant rate ${constant.toStringAsFixed(2)}',
+    );
+    expect(texture, greaterThanOrEqualTo(1.25));
+    expect(constant, lessThan(1.25));
+  }, skip: WaterfallRecipe.clumpDepth > 0 ? null : 'clumps off (depth 0)');
+
   for (final rate in _rates) {
     group('$rate Hz', () {
+      for (final (layer, low, high) in [
+        (WaterfallLayer.pool, 2.5, 5.0),
+        (WaterfallLayer.weight, 9.0, 12.0),
+      ]) {
+        test(
+          'the ${layer.name} grows with Height',
+          () {
+            final blocks = _blocks(rate, 25);
+            final level = <double>[
+              for (final h in [0.0, 1.0])
+                () {
+                  final (l, r) = _render(
+                    _make(rate, solo: {layer}, params: {'height': h}),
+                    blocks,
+                  );
+                  return _rmsStereo(l, r, _at(rate, 5), _at(rate, 25));
+                }(),
+            ];
+            final db = ratioDb(level[1], level[0]);
+            print(
+              '${layer.name} Height growth $rate Hz: '
+              '${db.toStringAsFixed(2)} dB',
+            );
+            expect(db, inInclusiveRange(low, high));
+          },
+          skip: soundingWaterfallLayers().contains(layer)
+              ? null
+              : '${layer.name} off (gain 0)',
+        );
+      }
+
       test('defaults render finite audio at a sane level', () {
         final (l, r) = _render(_make(rate), _blocks(rate, 10));
         expect(_allFinite(l) && _allFinite(r), isTrue);

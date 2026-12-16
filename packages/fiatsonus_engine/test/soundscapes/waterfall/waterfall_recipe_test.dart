@@ -56,8 +56,14 @@ void main() {
     _expectAt(WaterfallRecipe.distanceLowPassHz, [0, 1], [12000, 1500], 0.01);
     expect(WaterfallRecipe.distanceLowPassHz(0.4), closeTo(5223, 1));
     _expectAt(WaterfallRecipe.reverbSend, [0, 0.4, 1], [0.1, 0.3, 0.6], 1e-12);
-    expect(WaterfallRecipe.outputGain(0), closeTo(0.78, 1e-12));
-    expect(WaterfallRecipe.outputGain(1), closeTo(0.78 * 0.2512, 0.0005));
+    expect(
+      WaterfallRecipe.outputGain(0),
+      closeTo(WaterfallRecipe.outputTrim, 1e-12),
+    );
+    expect(
+      WaterfallRecipe.outputGain(1),
+      closeTo(WaterfallRecipe.outputTrim * 0.2512, 0.0005),
+    );
     expect(WaterfallRecipe.textureLevel(0), closeTo(1.4, 1e-12));
     expect(WaterfallRecipe.textureLevel(1), closeTo(1.4 * 0.2512, 0.0005));
   });
@@ -152,11 +158,11 @@ void main() {
     expect(WaterfallRecipe.textureGain, 1.4);
     expect(WaterfallRecipe.textureDistanceDb, -12.0);
     expect(WaterfallRecipe.wetGain, 0.5);
-    expect(WaterfallRecipe.outputTrim, 0.78);
-    expect(WaterfallRecipe.motionGain, 0.0);
-    expect(WaterfallRecipe.weightGain, 0.0);
-    expect(WaterfallRecipe.poolGain, 0.0);
-    expect(WaterfallRecipe.clumpDepth, 0.0);
+    expect(WaterfallRecipe.outputTrim, 0.709);
+    expect(WaterfallRecipe.motionGain, 0.298);
+    expect(WaterfallRecipe.weightGain, 0.587);
+    expect(WaterfallRecipe.poolGain, 0.186);
+    expect(WaterfallRecipe.clumpDepth, 0.5);
     expect(WaterfallRecipe.motionSlowDepth, 0.6);
     expect(WaterfallRecipe.motionFastDepth, 0.3);
     expect(WaterfallRecipe.poolMaxHz, 1200);
