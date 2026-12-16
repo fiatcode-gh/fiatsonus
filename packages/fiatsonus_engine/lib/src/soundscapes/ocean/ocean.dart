@@ -14,21 +14,24 @@ import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
 import '../../primitives/rng.dart';
 import '../../primitives/voice_pool.dart';
+import '../common/flutter_band.dart';
 import 'ocean_recipe.dart';
 import 'ocean_wave.dart';
 import 'wave_sets.dart';
 
-/// The five sound layers of the ocean.
-enum OceanLayer { swell, waves, foam, pebble, wind }
+/// The six sound layers of the ocean.
+enum OceanLayer { swell, waves, foam, pebble, wind, farSurf }
 
-/// Overlapping wave events in sets over a low swell bed, behind one distance
-/// low-pass and one reverb. Every recipe number lives in [OceanRecipe].
+/// Overlapping wave events in sets, plunging or spilling, over a low swell
+/// bed and an always-on far surf band, behind one distance low-pass and one
+/// reverb. Every recipe number lives in [OceanRecipe].
 final class Ocean implements Soundscape {
   final bool _swellOn;
   final bool _wavesOn;
   final bool _foamOn;
   final bool _pebbleOn;
   final bool _windOn;
+  final bool _farSurfOn;
 
   final ParamSet _params = ParamSet(OceanRecipe.params);
   final List<int> _blocks = List<int>.filled(OceanLayer.values.length, 0);
@@ -49,6 +52,17 @@ final class Ocean implements Soundscape {
   GrainCloud _foamCloud = GrainCloud(Rng(0));
   GrainCloud _pebbleCloud = GrainCloud(Rng(0));
   Modulator _windWalk = Modulator(Rng(0), minHz: 1, maxHz: 1);
+  Rng _typeRng = Rng(0);
+  final FlutterBand _farSurf = FlutterBand(
+    slowMinHz: OceanRecipe.farSurfSlowMinHz,
+    slowMaxHz: OceanRecipe.farSurfSlowMaxHz,
+    fastMinHz: OceanRecipe.farSurfFastMinHz,
+    fastMaxHz: OceanRecipe.farSurfFastMaxHz,
+  );
+
+  // Roughness walks of the pink and white amounts, one pair per wave slot.
+  List<Modulator> _pinkWalks = const [];
+  List<Modulator> _whiteWalks = const [];
 
   final List<OceanWave> _waves = List<OceanWave>.generate(
     OceanRecipe.maxWaves,
@@ -74,7 +88,9 @@ final class Ocean implements Soundscape {
   final Float32List _wetR = Float32List(kBlockFrames);
 
   int _wavesStarted = 0;
+  int _spillsStarted = 0;
   double _washDrive = 0.0;
+  double _pebbleDrive = 0.0;
 
   bool _first = true;
   double _s = 0.0;
@@ -100,13 +116,14 @@ final class Ocean implements Soundscape {
   double _windGain = 0.0;
 
   /// [solo] null renders every layer; a set renders only those layers. Wave
-  /// timing, ages and foam drive advance whatever the solo.
+  /// timing, ages, drives and every walk advance whatever the solo.
   Ocean({Set<OceanLayer>? solo})
     : _swellOn = solo == null || solo.contains(OceanLayer.swell),
       _wavesOn = solo == null || solo.contains(OceanLayer.waves),
       _foamOn = solo == null || solo.contains(OceanLayer.foam),
       _pebbleOn = solo == null || solo.contains(OceanLayer.pebble),
-      _windOn = solo == null || solo.contains(OceanLayer.wind);
+      _windOn = solo == null || solo.contains(OceanLayer.wind),
+      _farSurfOn = solo == null || solo.contains(OceanLayer.farSurf);
 
   @override
   String get id => 'ocean';
@@ -116,6 +133,9 @@ final class Ocean implements Soundscape {
 
   /// Waves started since [prepare].
   int get wavesStarted => _wavesStarted;
+
+  /// Spilling waves started since [prepare].
+  int get spillsStarted => _spillsStarted;
 
   /// Wave slots in use.
   int get activeWaves {
@@ -128,6 +148,9 @@ final class Ocean implements Soundscape {
 
   /// Foam drive `D = min(Σ wave foam drive, 1)` of the last rendered block.
   double get washDrive => _washDrive;
+
+  /// Pebble drive `min(Σ wave pebble drive, 1)` of the last rendered block.
+  double get pebbleDrive => _pebbleDrive;
 
   /// Grains stolen from the voice pool since [prepare].
   int get stolenVoices => _pool.stolenCount;
@@ -149,6 +172,7 @@ final class Ocean implements Soundscape {
     return _swellLp.isQuiet &&
         _distanceLp.isQuiet &&
         _windBp.isQuiet &&
+        _farSurf.isQuiet &&
         _reverb.isQuiet &&
         _pool.activeCount == 0;
   }
@@ -178,6 +202,24 @@ final class Ocean implements Soundscape {
       minHz: OceanRecipe.windWalkMinHz,
       maxHz: OceanRecipe.windWalkMaxHz,
     )..prepare(sampleRate);
+    _typeRng = Rng(Rng.mix(seed, 8));
+    _farSurf.prepare(sampleRate, Rng(Rng.mix(seed, 9)), noise.pink);
+    _farSurf.setBand(OceanRecipe.farSurfHz, OceanRecipe.farSurfQ);
+    Modulator walk(int salt) => Modulator(
+      Rng(Rng.mix(seed, salt)),
+      minHz: OceanRecipe.roughMinHz,
+      maxHz: OceanRecipe.roughMaxHz,
+    )..prepare(sampleRate);
+    _pinkWalks = List<Modulator>.generate(
+      OceanRecipe.maxWaves,
+      (i) => walk(10 + 2 * i),
+      growable: false,
+    );
+    _whiteWalks = List<Modulator>.generate(
+      OceanRecipe.maxWaves,
+      (i) => walk(11 + 2 * i),
+      growable: false,
+    );
 
     _swellLp.prepare(sampleRate);
     _distanceLp.prepare(sampleRate);
@@ -193,7 +235,9 @@ final class Ocean implements Soundscape {
       _waves[i].prepare(sampleRate);
     }
     _wavesStarted = 0;
+    _spillsStarted = 0;
     _washDrive = 0.0;
+    _pebbleDrive = 0.0;
     _windGain = 0.0;
     _first = true;
   }
@@ -272,6 +316,20 @@ final class Ocean implements Soundscape {
       _blocks[OceanLayer.swell.index]++;
     }
 
+    _farSurf.render(
+      _tempL,
+      _tempR,
+      busL,
+      busR,
+      frames,
+      _farSurfOn ? OceanRecipe.farSurfGain : 0.0,
+      OceanRecipe.farSurfSlowDepth,
+      OceanRecipe.farSurfFastDepth,
+    );
+    if (_farSurfOn && OceanRecipe.farSurfGain > 0.0) {
+      _blocks[OceanLayer.farSurf.index]++;
+    }
+
     _scheduler.scale = _gapScale;
     for (
       var offset = _scheduler.nextStart(frames);
@@ -287,18 +345,35 @@ final class Ocean implements Soundscape {
       );
     }
 
+    for (var i = 0; i < _waves.length; i++) {
+      _pinkWalks[i].next();
+      _whiteWalks[i].next();
+    }
+
     var rendered = false;
     var drive = 0.0;
+    var pebble = 0.0;
     for (var i = 0; i < _waves.length; i++) {
       final w = _waves[i];
       if (!w.isActive) continue;
-      w.render(_noise, busL, busR, frames, audible: _wavesOn);
+      w.render(
+        _noise,
+        busL,
+        busR,
+        frames,
+        audible: _wavesOn,
+        pinkWalk: _pinkWalks[i].value,
+        whiteWalk: _whiteWalks[i].value,
+      );
       rendered = true;
       drive += w.foamDrive;
+      pebble += w.pebbleDrive;
     }
     if (rendered && _wavesOn) _blocks[OceanLayer.waves.index]++;
     final drive01 = drive < 1.0 ? drive : 1.0;
     _washDrive = drive01;
+    final pebble01 = pebble < 1.0 ? pebble : 1.0;
+    _pebbleDrive = pebble01;
 
     if (_foamOn || _pebbleOn) {
       if (_foamOn) {
@@ -307,9 +382,9 @@ final class Ocean implements Soundscape {
         _spawnFoam(frames, drive01);
       }
       if (_pebbleOn) {
-        _pebbleCloud.rate = OceanRecipe.pebbleRate(beach) * drive01;
+        _pebbleCloud.rate = OceanRecipe.pebbleRate(beach) * pebble01;
         if (_pebbleCloud.rate > 0.0) _blocks[OceanLayer.pebble.index]++;
-        _spawnPebbles(frames, OceanRecipe.pebbleLevel(beach) * drive01);
+        _spawnPebbles(frames, OceanRecipe.pebbleLevel(beach) * pebble01);
       }
       final grainL = _grainL;
       final grainR = _grainR;
@@ -399,7 +474,7 @@ final class Ocean implements Soundscape {
   }
 
   /// Schedules this block's pebble grains at peak level [scale]
-  /// (`pebbleLevel(beach) × D`).
+  /// (`pebbleLevel(beach) × pebble drive`).
   void _spawnPebbles(int frames, double scale) {
     final rng = _pebbleRng;
     final white = _noise.white;
@@ -445,6 +520,8 @@ final class Ocean implements Soundscape {
   /// free slot. Every value is drawn even when no slot is free, so the
   /// sequence never depends on the slots.
   void _spawn(WaveKind kind, int offset) {
+    final typeR = _typeRng.nextDouble();
+    final spilling = typeR < OceanRecipe.spillShare;
     final rng = _waveRng;
     final noise = _noise;
     final draw = rng.range(
@@ -498,8 +575,10 @@ final class Ocean implements Soundscape {
         thumpDecaySeconds: thumpDecay,
         brownChannel: brownChannel,
         brownPos: brownPos,
+        spilling: spilling,
       );
       _wavesStarted++;
+      if (spilling) _spillsStarted++;
       return;
     }
   }
@@ -509,6 +588,7 @@ final class Ocean implements Soundscape {
     _swellLp.reset();
     _distanceLp.reset();
     _windBp.reset();
+    _farSurf.reset();
     _reverb.reset();
     _pool.reset();
     for (var i = 0; i < _waves.length; i++) {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/param_spec.dart';
 import '../../primitives/dsp_math.dart';
 import '../common/bubble.dart';
@@ -68,8 +70,18 @@ abstract final class OceanRecipe {
   static const double maxWaveSeconds =
       buildMaxSeconds + breakMaxSeconds + washMaxSeconds;
 
-  /// Break rise `R = min(breakRiseSeconds, break / 2)`.
+  /// Break rise `R = min(breakRiseSeconds, break / 2)`; a spilling wave
+  /// rises over `spillRiseFactor × breakRiseSeconds` under the same cap.
   static const double breakRiseSeconds = 0.12;
+
+  /// Share of waves that spill: slower rise, duller break, no thump.
+  static const double spillShare = 0.0;
+
+  /// Factor on [breakRiseSeconds] for a spilling wave.
+  static const double spillRiseFactor = 3;
+
+  /// Factor on the break low-pass target of a spilling wave.
+  static const double spillBreakHzFactor = 0.7;
 
   /// Wave pan centres are uniform in `-panCentre..panCentre`.
   static const double panCentre = 0.4;
@@ -96,8 +108,28 @@ abstract final class OceanRecipe {
   /// Pink-noise amount after the break rise.
   static const double surfPink = 0.5;
 
+  /// Pink-noise amount at the wash end; the wash moves from [surfPink] to it.
+  static const double washPinkEnd = 0.5;
+
   /// Exponent of the wash level `(1 − x)^washCurve`.
   static const double washCurve = 1.6;
+
+  /// Height of the backwash bump added to the wash level.
+  static const double backwashLevel = 0.0;
+
+  /// Wash progress at the backwash peak.
+  static const double backwashCentre = 0.68;
+
+  /// Half width of the backwash bump in wash progress; `bump(1) = 0`.
+  static const double backwashHalfWidth = 0.22;
+
+  /// Depth of the pink and white roughness walks; 0 in the build, full at
+  /// the break peak, fading over the wash.
+  static const double roughDepth = 0.0;
+
+  // Roughness walk rates.
+  static const double roughMinHz = 5;
+  static const double roughMaxHz = 15;
 
   // Thump.
   static const double thumpLowPassHz = 90;
@@ -108,11 +140,25 @@ abstract final class OceanRecipe {
   /// Only waves whose kind draw is at least this may thump.
   static const double thumpMinDraw = 0.8;
 
+  // Far surf: an always-on pink band behind the waves.
+  static const double farSurfGain = 0.0;
+  static const double farSurfHz = 600;
+  static const double farSurfQ = 0.5;
+  static const double farSurfSlowMinHz = 0.05;
+  static const double farSurfSlowMaxHz = 0.15;
+  static const double farSurfSlowDepth = 0.3;
+  static const double farSurfFastMinHz = 4;
+  static const double farSurfFastMaxHz = 12;
+  static const double farSurfFastDepth = 0.0;
+
   // Swell bed.
   static const double swellLowPassHz = 150;
 
   // Foam: bubble grains, rising sine tones.
   static const double foamMaxRate = 160;
+
+  /// Foam drive in the break: `size × foamBreak × s`.
+  static const double foamBreak = 0.0;
 
   /// Bubble frequency: `bubbleMinHz × (bubbleMaxHz / bubbleMinHz)^r`.
   static const double bubbleMinHz = 400;
@@ -142,6 +188,13 @@ abstract final class OceanRecipe {
   static const double pebbleAttack = 0.002;
   static const double pebbleMinLevel = 0.5;
   static const double pebbleMaxLevel = 1.0;
+
+  /// Weight of the uprush drive `size × (1 − x)²` in the pebble drive.
+  static const double pebbleUprushWeight = 1.0;
+
+  /// Weight of the backwash drive `size × backwashBump(x)` in the pebble
+  /// drive.
+  static const double pebbleBackwashWeight = 0.0;
 
   /// Grain attacks are capped at this share of the grain length.
   static const double grainAttackMaxShare = 1 / 3;
@@ -261,6 +314,14 @@ abstract final class OceanRecipe {
 
   /// Wind level for wind [w]; 0 switches the layer off.
   static double windLevel(double w) => windGain * _unit(w);
+
+  /// Backwash shape at wash progress [x]: a raised cosine of half width
+  /// [backwashHalfWidth] around [backwashCentre], 1 at the centre, 0 outside
+  /// it and for NaN.
+  static double backwashBump(double x) {
+    final d = (x - backwashCentre) / backwashHalfWidth;
+    return d > -1.0 && d < 1.0 ? 0.5 * (1.0 + math.cos(math.pi * d)) : 0.0;
+  }
 
   /// Wind band-pass centre for a walk value in -1..1.
   static double windBandHz(double walk) =>
