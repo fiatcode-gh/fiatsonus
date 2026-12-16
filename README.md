@@ -68,12 +68,12 @@ to 10 fixed places, each with its own random pace and pitch range, over a
 soft fluttering rush, with now and then a plop of water over a rock; shaped
 by Flow, Size, Rockiness and Distance. It was rebuilt on the shared helpers
 after the first recipe sounded like boiling water. The user picked each
-layer by ear on the phone speaker (bubble centres 600–1800 Hz under a
+layer by ear on the phone speaker (bubble centres 600–1,800 Hz under a
 2,400 Hz pitch cap, no pitch runs, the rush 4 LU and the plops 15 LU under
 the bubbles) and signed Stream off there and on headphones. The soundscape
 picker is now one row that scrolls sideways. Measured: the full mix at
-−20.05 LUFS (48 kHz); on the vivo, Stream's `render_ratio_pct` 16.03
-against the 20.0 limit, so the battery target holds; a 10-minute
+−20.05 LUFS (48 kHz); on the vivo, Stream's rendering takes 16.03 % of
+real time against the 20 % limit, so the battery target holds; a 10-minute
 screen-off run and two switches while playing with zero underruns; the
 settings, notification-stop, stop-loop and timer checks pass. The
 waterfall's render digests and Ocean's render hashes are unchanged. See
