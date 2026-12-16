@@ -28,7 +28,7 @@ abstract final class OceanRecipe {
   static const double thumpGain = 0.4;
   static const double swellGain = 0.0268;
   static const double foamGain = 0.137;
-  static const double pebbleGain = 3.48;
+  static const double pebbleGain = 3.27;
   static const double windGain = 0.36;
   static const double wetGain = 0.5;
   static const double outputTrim = 5.13;
@@ -115,7 +115,7 @@ abstract final class OceanRecipe {
   static const double washCurve = 1.6;
 
   /// Height of the backwash bump added to the wash level.
-  static const double backwashLevel = 0.25;
+  static const double backwashLevel = 0.35;
 
   /// Wash progress at the backwash peak.
   static const double backwashCentre = 0.68;
@@ -190,7 +190,7 @@ abstract final class OceanRecipe {
   static const double pebbleMaxLevel = 1.0;
 
   /// Weight of the uprush drive `size × (1 − x)²` in the pebble drive.
-  static const double pebbleUprushWeight = 0.3;
+  static const double pebbleUprushWeight = 0.5;
 
   /// Weight of the backwash drive `size × backwashBump(x)` in the pebble
   /// drive.
