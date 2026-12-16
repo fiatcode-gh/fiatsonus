@@ -336,41 +336,33 @@ void main() {
         expect(most, greaterThan(0));
       });
 
-      test(
-        'far surf is audible alone at every slider\'s ends',
-        () {
-          final ids = [for (final s in OceanRecipe.params) s.id];
-          for (final p in [
-            <String, double>{},
-            {for (final id in ids) id: 0.0},
-            {for (final id in ids) id: 1.0},
-          ]) {
-            final run = renderMaster(
-              Ocean(solo: {OceanLayer.farSurf}),
-              rate: rate,
-              seconds: 30,
-              params: p,
-            );
-            expect(run.lufs(5, 30), greaterThanOrEqualTo(-60), reason: '$p');
-          }
-          final o = _make(rate, solo: {OceanLayer.farSurf});
-          _render(o, _blocks(rate, 2));
-          expect(o.blocksRendered(OceanLayer.farSurf), greaterThan(0));
-        },
-        skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false,
-      );
+      test('far surf is audible alone at every slider\'s ends', () {
+        final ids = [for (final s in OceanRecipe.params) s.id];
+        for (final p in [
+          <String, double>{},
+          {for (final id in ids) id: 0.0},
+          {for (final id in ids) id: 1.0},
+        ]) {
+          final run = renderMaster(
+            Ocean(solo: {OceanLayer.farSurf}),
+            rate: rate,
+            seconds: 30,
+            params: p,
+          );
+          expect(run.lufs(5, 30), greaterThanOrEqualTo(-60), reason: '$p');
+        }
+        final o = _make(rate, solo: {OceanLayer.farSurf});
+        _render(o, _blocks(rate, 2));
+        expect(o.blocksRendered(OceanLayer.farSurf), greaterThan(0));
+      });
 
-      test(
-        'isQuiet covers the far surf band',
-        () {
-          final o = _make(rate, solo: {OceanLayer.farSurf});
-          _render(o, _blocks(rate, 6));
-          expect(o.isQuiet, isFalse);
-          o.reset();
-          expect(o.isQuiet, isTrue);
-        },
-        skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false,
-      );
+      test('reset clears the far surf band', () {
+        final o = _make(rate, solo: {OceanLayer.farSurf});
+        _render(o, _blocks(rate, 6));
+        expect(o.isQuiet, isFalse);
+        o.reset();
+        expect(o.isQuiet, isTrue);
+      });
 
       test('foam bubbles sit below 2 kHz', () {
         final o = _make(rate, solo: {OceanLayer.foam}, params: {'distance': 0});
@@ -527,7 +519,6 @@ void main() {
       o.spillsStarted / o.wavesStarted,
       closeTo(OceanRecipe.spillShare, 0.1),
     );
-    if (OceanRecipe.spillShare == 0.0) expect(o.spillsStarted, 0);
   });
 
   test('pebble drive stays in 0..1 and only runs while the foam drive '

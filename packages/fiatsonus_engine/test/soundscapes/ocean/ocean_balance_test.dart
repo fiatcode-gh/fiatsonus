@@ -1,5 +1,4 @@
 import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean.dart';
-import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean_recipe.dart';
 import 'package:test/test.dart';
 
 import '../../checks/soundscape_checks.dart';
@@ -38,9 +37,7 @@ void main() {
       final p = _params(layer);
       under[layer] = (p.isEmpty ? waves : wavesBeach) - _lufs(layer, p);
     }
-    if (OceanRecipe.farSurfGain != 0.0) {
-      under[OceanLayer.farSurf] = waves - _lufs(OceanLayer.farSurf, const {});
-    }
+    under[OceanLayer.farSurf] = waves - _lufs(OceanLayer.farSurf, const {});
   });
 
   for (final MapEntry(key: layer, value: target) in _targets.entries) {
@@ -57,5 +54,5 @@ void main() {
       inInclusiveRange(_farSurfUnder - 3, _farSurfUnder + 3),
       reason: '$u LU',
     );
-  }, skip: OceanRecipe.farSurfGain == 0.0 ? 'farSurfGain is neutral' : false);
+  });
 }

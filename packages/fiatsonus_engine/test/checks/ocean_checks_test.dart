@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:fiatsonus_engine/offline.dart';
-import 'package:fiatsonus_engine/src/soundscapes/ocean/ocean_recipe.dart';
 import 'package:test/test.dart';
 
 import '../support/fake_soundscape.dart';
@@ -178,8 +177,7 @@ void main() {
           for (final layer in OceanLayer.values) {
             final off =
                 (layer == OceanLayer.pebble && value('beach') == 0) ||
-                (layer == OceanLayer.wind && value('wind') == 0) ||
-                (layer == OceanLayer.farSurf && OceanRecipe.farSurfGain == 0.0);
+                (layer == OceanLayer.wind && value('wind') == 0);
             if (off) {
               final run = _render(Ocean(solo: {layer}), rate, params);
               expect(
