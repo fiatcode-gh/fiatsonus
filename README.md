@@ -97,6 +97,22 @@ waterfall did not change. Measured on the vivo: Ocean's engine render takes
 underruns; two switches while playing, zero underruns. See
 [docs/decisions/ocean.md](docs/decisions/ocean.md).
 
+Sound quality pass, unit 3 (waterfall-sound): the waterfall's roar now
+moves like falling water, the fall has a low weight that grows with
+Height, bubbles churn in the plunge pool under the roar, and the
+splatter comes in clumps. The roar, body, spray, texture and params did
+not change. The user picked every layer by ear on the phone speaker and
+signed the result off there. Measured: the full mix at −20.01 LUFS
+(48 kHz); on the vivo, the waterfall's rendering takes 27.49 % of real
+time over 10 minutes with the screen off, above the 20 % limit, with
+zero underruns. The battery session that limit calls for was not run:
+the user accepted a 3-hour screen-off night on a second phone instead,
+which cost about 92 mAh per hour above idle (about 1.45 % of the battery
+per hour) and played to the sleep timer without interruption. The
+engine's battery share was estimated (about 7.5 %), not measured. The
+waterfall's render digests were replaced once, at the listening lock.
+See [docs/decisions/waterfall-sound.md](docs/decisions/waterfall-sound.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
