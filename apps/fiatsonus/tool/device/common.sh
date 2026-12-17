@@ -143,6 +143,7 @@ soundscape_title() {
     waterfall) echo Waterfall ;;
     ocean) echo Ocean ;;
     stream) echo Stream ;;
+    forest) echo Forest ;;
     *) die "no title for soundscape $1" ;;
   esac
 }

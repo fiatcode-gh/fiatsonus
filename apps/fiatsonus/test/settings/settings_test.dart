@@ -11,6 +11,10 @@ final Map<String, List<ParamSpec>> _catalog = {
   'ocean': const [ParamSpec('depth', 'Depth', 0.3)],
 };
 
+final Map<String, List<ParamSpec>> _real = {
+  for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+};
+
 const String _defaultWaterfallJson =
     '{"v":1,"soundscape":"waterfall","timerMinutes":0,'
     '"params":{"waterfall":{"height":0.5,"spray":0.4,"width":0.7,"distance":0.4}}}';
@@ -41,6 +45,62 @@ void main() {
       encodeSettings(defaultSettings(_waterfallOnly), _waterfallOnly),
       _defaultWaterfallJson,
     );
+  });
+
+  test('the default settings of the real catalog encode every soundscape '
+      'in catalog order', () {
+    expect(
+      encodeSettings(defaultSettings(_real), _real),
+      '{"v":1,"soundscape":"waterfall","timerMinutes":0,"params":{'
+      '"waterfall":{"height":0.5,"spray":0.4,"width":0.7,"distance":0.4},'
+      '"ocean":{"size":0.5,"rhythm":0.5,"distance":0.3,"beach":0.0,'
+      '"wind":0.2},'
+      '"stream":{"flow":0.5,"size":0.4,"rockiness":0.4,"distance":0.3},'
+      '"forest":{"insects":0.5,"warmth":0.5,"wind":0.3}}}',
+    );
+  });
+
+  test('stored settings from before Forest load with Forest at its '
+      'defaults', () {
+    final decoded = decodeSettings(
+      '{"v":1,"soundscape":"stream","timerMinutes":0,"params":{'
+      '"waterfall":{"height":0.8,"spray":0.4,"width":0.7,"distance":0.4},'
+      '"ocean":{"size":0.6,"rhythm":0.5,"distance":0.3,"beach":0.1,'
+      '"wind":0.2},'
+      '"stream":{"flow":0.9,"size":0.4,"rockiness":0.4,"distance":0.3}}}',
+      _real,
+    );
+
+    expect(decoded.soundscapeId, 'stream');
+    expect(decoded.params['forest'], {
+      'insects': 0.5,
+      'warmth': 0.5,
+      'wind': 0.3,
+    });
+    expect(decoded.params['waterfall']!['height'], 0.8);
+    expect(decoded.params['ocean']!['beach'], 0.1);
+    expect(decoded.params['stream']!['flow'], 0.9);
+  });
+
+  test('a stored Forest selection and values survive encode and decode', () {
+    final defaults = defaultSettings(_real);
+    final settings = Settings(
+      soundscapeId: 'forest',
+      params: {
+        ...defaults.params,
+        'forest': {'insects': 1, 'warmth': 0, 'wind': 0.75},
+      },
+      timer: Duration.zero,
+    );
+
+    final decoded = decodeSettings(encodeSettings(settings, _real), _real);
+
+    expect(decoded.soundscapeId, 'forest');
+    expect(decoded.params['forest'], {
+      'insects': 1.0,
+      'warmth': 0.0,
+      'wind': 0.75,
+    });
   });
 
   test('encode then decode keeps every value', () {

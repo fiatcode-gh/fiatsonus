@@ -71,6 +71,18 @@ final class _App {
   }
 }
 
+/// Every soundscape the engine registers, with its real params.
+Map<String, List<ParamSpec>> _realCatalog() => {
+  for (final id in soundscapeIds) id: createSoundscape(id)!.params,
+};
+
+/// Scrolls the picker row until the Forest chip is on screen.
+Future<void> _revealForest(WidgetTester tester) async {
+  await tester.ensureVisible(_key('soundscape-forest'));
+  await tester.pumpAndSettle();
+  expect(_key('soundscape-forest').hitTestable(), findsOneWidget);
+}
+
 Finder _key(String key) => find.byKey(Key(key));
 
 String _text(WidgetTester tester, String key) =>
@@ -195,6 +207,50 @@ void main() {
         for (final id in soundscapeIds) 'soundscape-$id',
       ]);
     });
+
+    testWidgets('the Forest chip is reached by scrolling the picker and '
+        'selects Forest', (tester) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+
+      await _revealForest(tester);
+      await tester.tap(_key('soundscape-forest'));
+      await tester.pump();
+
+      expect(app.settings.soundscapeId, 'forest');
+      expect(_chip(tester, 'soundscape-forest').selected, isTrue);
+      expect(_keysWithPrefix('param-'), [
+        'param-insects',
+        'param-warmth',
+        'param-wind',
+      ]);
+      for (final label in ['Insects', 'Warmth', 'Wind']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(_slider(tester, 'insects').value, 0.5);
+      expect(_slider(tester, 'warmth').value, 0.5);
+      expect(_slider(tester, 'wind').value, 0.3);
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('tapping Forest while playing crossfades to it', (
+      tester,
+    ) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+      await app.play(tester);
+
+      await _revealForest(tester);
+      await tester.tap(_key('soundscape-forest'));
+      await tester.pump();
+
+      expect(_text(tester, 'status'), 'Playing');
+      final calls = app.rig.engine.calls;
+      expect(calls.sublist(calls.length - 2), [
+        (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: 'forest', fade: kSwitchInFade),
+      ]);
+    });
   });
 
   group('sliders', () {
@@ -299,6 +355,26 @@ void main() {
       ]);
       expect(app.store.writes, hasLength(1));
       expect(find.text('Reset to defaults'), findsOneWidget);
+    });
+
+    testWidgets('Reset to defaults restores Forest after a Wind drag', (
+      tester,
+    ) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+      app.settings.selectSoundscape('forest');
+      await tester.pump();
+
+      await tester.drag(_key('param-wind'), const Offset(120, 0));
+      await tester.pump();
+      expect(_slider(tester, 'wind').value, greaterThan(0.3));
+
+      await tester.tap(_key('resetParams'));
+      await tester.pump();
+
+      expect(_slider(tester, 'insects').value, 0.5);
+      expect(_slider(tester, 'warmth').value, 0.5);
+      expect(_slider(tester, 'wind').value, 0.3);
     });
   });
 
