@@ -1,6 +1,7 @@
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:test/test.dart';
 
+import '../support/forest_variants.dart';
 import '../support/ocean_variants.dart';
 import '../support/stream_variants.dart';
 import 'soundscape_checks.dart';
@@ -77,11 +78,13 @@ void main() {
           renderTo(32);
           switchTo('stream');
           renderTo(44);
+          switchTo('forest');
+          renderTo(50);
           switchTo('waterfall');
           renderTo(56);
           switchTo('stream');
           renderTo(60);
-          const cycle = ['waterfall', 'ocean', 'stream'];
+          const cycle = ['waterfall', 'ocean', 'stream', 'forest'];
           for (var i = 0; i < 10; i++) {
             switchTo(cycle[(cycle.indexOf(playing) + 1) % cycle.length]);
             renderTo(60.5 + 0.5 * i);
@@ -102,10 +105,11 @@ void main() {
             (id) => switch (id) {
               'ocean' => oceanWithoutGrains(),
               'stream' => streamWithoutGrains(),
+              'forest' => forestWithoutGrains(),
               _ => createSoundscape(id),
             },
           ),
-          'switch script (ocean and stream without grains)',
+          'switch script (ocean, stream and forest without grains)',
         );
       });
     }

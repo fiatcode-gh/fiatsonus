@@ -36,14 +36,16 @@ double grainSweepRatio(
 }
 
 /// Forwards everything to [inner] and, once, after [paramId]'s set value
-/// rises from below 0.5 to 0.5 or more, adds [amplitude] to the first frame
-/// of the next rendered block: a click caused by a param change.
+/// rises from below [threshold] to [threshold] or more, adds [amplitude] to
+/// the first frame of the next rendered block: a click caused by a param
+/// change.
 final class ClickOnRise implements Soundscape {
-  ClickOnRise(this.inner, this.paramId, this.amplitude);
+  ClickOnRise(this.inner, this.paramId, this.amplitude, {this.threshold = 0.5});
 
   final Soundscape inner;
   final String paramId;
   final double amplitude;
+  final double threshold;
 
   double? _last;
   bool _armed = false;
@@ -64,7 +66,7 @@ final class ClickOnRise implements Soundscape {
     inner.setParam(id, value);
     if (id != paramId) return;
     final last = _last;
-    if (last != null && last < 0.5 && value >= 0.5) _armed = true;
+    if (last != null && last < threshold && value >= threshold) _armed = true;
     _last = value;
   }
 
