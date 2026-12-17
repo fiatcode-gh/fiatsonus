@@ -114,6 +114,25 @@ without interruption. The engine's battery share was estimated (about
 at the listening lock.
 See [docs/decisions/waterfall-sound.md](docs/decisions/waterfall-sound.md).
 
+Unit 6 (forest): the fourth soundscape, Forest, a night forest: a quiet
+air bed, leaves moving in the wind with short rustles in strong gusts,
+and up to twelve crickets and four katydids, each at its own fixed place
+with its own pitch and tempo. The insects pause now and then, fall quiet
+together and come back one by one; shaped by Insects, Warmth and Wind.
+The user picked the design doc's recipe by ear on the phone speaker for
+the crickets, the katydids and the leaves, asked for the katydids 3 LU
+quieter and the leaves 3 LU louder, and signed Forest off on the phone
+speaker and headphones. Measured: the full mix at −19.996 LUFS (48 kHz)
+as the mean of seeds 1 to 10. The phone campaign ran on a vivo I2505,
+because the I2219 of the earlier units was not available, so its numbers
+do not compare directly with theirs: Forest's rendering takes 10.47 % of
+real time over 10 minutes with the screen off, against the 20 % limit,
+with zero underruns; two switches while playing with zero underruns; the
+settings, notification-stop and stop-loop checks pass. The sleep-timer
+check was not needed, because the app changed only by Forest's name. The
+waterfall's render digests and Ocean's and Stream's render hashes are
+unchanged. See [docs/decisions/forest.md](docs/decisions/forest.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
