@@ -70,7 +70,7 @@ Every soundscape is built only from these primitives. Add a new primitive only w
 | `Biquad` | Low-pass, high-pass, band-pass, peaking, high-shelf filter | Standard biquad (RBJ cookbook formulas). Frequency and Q can change per block, smoothed. Frequency clamped to 20 Hz – 0.45 × sample rate. Q clamped to 0.1–50. |
 | `Envelope` | Volume shape over time | Segments of linear or exponential ramps. Exponential ramps never start or end at exactly 0 (use 0.0001). |
 | `Smoother` | Moves a value toward a target | One-pole smoothing, time constant set per param (default 200 ms). Every user param goes through one. |
-| `Modulator` | Slow change over time | Two kinds: sine LFO (low-frequency oscillator), and random walk. Depth is always relative to the base value (see safety rules). |
+| `Modulator` | Slow change over time | Two kinds: sine LFO (low-frequency oscillator), and random walk. Depth is always relative to the base value (see safety rules). A rate scale (clamped to 0.1–10) speeds it up or slows it down at once; Forest's Wind uses it on the wind walk. |
 | `GrainCloud` | Fires many short grains | Poisson timing: gap = −ln(random) / rate. Each grain gets random values inside the ranges the layer gives it. |
 | `EventScheduler` | Fires longer events | Random gap between a min and a max, in seconds, drawn when the previous event fires. A scale factor converts the pending wait at once (rate-free, independent of the sample rate). Events may overlap. |
 | `Voice` / `VoicePool` | Plays one grain or event | Fixed pool, allocated at startup. No memory allocation in the audio loop. When full, steal the quietest voice. A voice reads a noise table through one filter, or plays a sine with a linear pitch rise and no filter; both through one envelope. |
@@ -302,33 +302,37 @@ A distant city is a low rumble with cars passing now and then. Distance is the k
 
 ## Soundscape: night insects / forest
 
-A night forest is a quiet air bed, leaves moving in the wind, and a few insects that each keep their own rhythm. Insects are tonal, so this is the one soundscape that uses oscillators as a main sound. Each insect is a fixed "individual" with its own pitch and tempo. Difficulty: medium.
+A night forest is a quiet air bed, leaves moving in the wind, and a few insects that each keep their own rhythm. Insects are tonal, so this is the one soundscape that uses oscillators as a main sound. Each insect is a fixed "individual" with its own place, pitch and tempo. There is no reverb and no Distance param: distance acts only through each individual's own gain. Difficulty: medium.
 
 **Layers**
 
 | Layer | Recipe | Notes |
 | --- | --- | --- |
-| Air | Pink noise → low-pass 2 kHz. Very quiet. | Fills silence. |
-| Leaves | White noise → band-pass 2–6 kHz, Q 0.5. Level follows a "wind" random walk (0.05–0.3 Hz). Add sparse rustle grains (noise bursts 3–7 kHz, 20–100 ms) when wind is high. | Wind drives leaves. |
-| Crickets | 3–12 individuals. Each: a sine carrier at 3.5–5.5 kHz (fixed per individual, ±0.5% wobble) plus 10% band-passed noise around the carrier. Sound pattern: a chirp = 3–6 pulses of 10–25 ms, smooth (raised-cosine) edges. Chirp rate 1–3 per second, own tempo, ±5% jitter. | The noise part stops the "electronic beep" sound. |
-| Katydids | 0–4 individuals. Noise → band-pass 6–9 kHz, Q 3–6, amplitude pulsed at 30–80 Hz in bursts of 0.3–1.5 s. | Buzzier, rarer. |
-| Frogs (optional) | Each call: 2–4 pulses of a 300–800 Hz tone through a band-pass (formant), 30–80 ms each. Rate 1 per 3–15 s per frog. | Off by default. High risk of sounding fake. |
-| Placement | Each individual has a fixed spot: pan −1 to +1, distance 2–20 m (volume and low-pass). | Fixed spots are the key realism cue. |
+| Air | Pink noise → low-pass 2000 Hz, Q 0.7071. Air gain 0.0386. | Fills silence. Always on. |
+| Leaves | White noise → band-pass, Q 0.5, its centre moved by a slow wind walk w (−1..1, 0.05–0.3 Hz × the Wind walk speed) across 2000–6000 Hz on a log scale: 2000·3^((1 + w)/2) Hz. Level Leaves gain 0.299 × Wind × (1 + 0.8·w), ramped per sample. | Wind drives the leaves. Silent at Wind 0. |
+| Rustle | Short white-noise grains in gusts, from a pool of 16 voices: band-pass 3000–7000 Hz (log-uniform), Q 0.7–1.2, 20–100 ms, attack 5 ms (at most a third of the grain), then an exponential decay; level 0.5–1.0 × Rustle gain 2.69, pan −0.9 to +0.9. Poisson timing at 10 × (g − 0.5)/0.5 grains per second (clamped to 0–10), with the gust g = Wind × (1 + 0.8·w)/1.8. | Part of the leaves. Only when the gust passes 0.5, so never at Wind 0.5 or below. |
+| Crickets | 12 individuals, 3–12 of them sounding. Each: a sine carrier at 3500–5500 Hz (fixed per individual, a 0.5–2 Hz wobble of ±0.5 % taken at each chirp's start) plus band noise at the carrier (Q 8) at noise share 0.1 of the sine's RMS. A chirp is 3–6 raised-cosine pulses of 10–25 ms, each starting 1.8 × the pulse length after the last; a chirp fills at most half the shortest gap between chirps (pulses are dropped down to 3, then shortened). Chirp rate 1–3 per second, the individual's own tempo, gaps jittered ±5 %. Level Cricket gain 0.2 × the individual's distance gain. | The noise part stops the "electronic beep" sound. |
+| Katydids | 4 individuals, 0–4 of them sounding. Each: white noise → band-pass 6000–9000 Hz, Q 3–6, brought to RMS 1, shaped by raised-cosine pulses at 30–80 Hz, each pulse lasting its whole period, in bursts of 0.3–1.5 s every 2–6 s (start to start). Level Katydid gain 0.158 × the individual's distance gain. | Buzzier, rarer. |
+| Placement | Each individual has a fixed spot drawn from the seed in strata: equal-power pan ±0.9, distance 2–20 m (log). Distance is one gain per individual: min(1, 3 / metres) / √(1 + (hz · metres / 48,000)²), with floor 0.3. The first factor is the volume drop, the second an air tilt, so far and high insects are also duller. | Fixed spots are the key realism cue. |
+
+Output trim 1.1. The trim sets −20 LUFS as the mean of seeds 1 to 10 at default params (10–600 s): −19.996 at 48 kHz (seeds from −20.32 to −19.62) and −19.971 at 44.1 kHz (−20.30 to −19.60).
+
+Balance at default params, LU under the crickets alone (seed 1, 48 kHz, 10–120 s): katydids 9.02, air 18.00, leaves 9.01; the rustle sits 8.19 LU under the leaves alone at Wind 1. Levels are tuned by listening and changed here and in the code together.
 
 **Group behaviour**
 
-- Insects sometimes go quiet for 2–10 s, then restart one by one. Each individual has a small chance per second to pause.
-- Nearby individuals slowly drift toward the same tempo (±2% per minute). Real crickets often fall into sync.
-- Cricket chirp rate goes up as temperature goes up. The Warmth param uses this.
+- Pauses: at each chirp (or burst) an individual may go quiet instead, with a chance that comes to 0.01 per second, for 2–10 s.
+- Group hush: the first comes 12–30 s after the start, later ones every 40–120 s. Every insect pauses at once and returns after its own 2–10 s, so they restart one by one.
+- Tempo drift: each cricket's tempo moves toward the mean of its two nearest neighbours by pan, at most 2 % of its own tempo per minute, and never more than ±6 % from it. A cricket keeps a steady tempo you can follow.
+- Warmth changes the cricket chirp rate only. Katydids keep their bursts.
 
 **Params**
 
 | Param | Default | Maps to |
 | --- | --- | --- |
-| Insects | 0.5 | Number of active individuals (crickets 3→12, katydids 0→4). |
-| Warmth | 0.5 | Chirp rate ×0.6 → ×1.5. |
-| Wind | 0.3 | Leaves level, rustle grain rate, wind random-walk speed. |
-| Frogs | 0 (off) | Toggle. |
+| Insects | 0.5 | Crickets that sound 3 + ⌊9·i + 0.5⌋ (3 → 12, 8 at 0.5), katydids ⌊4·i + 0.5⌋ (0 → 4, 2 at 0.5), by slot order. Every individual keeps its timeline; a change takes effect at an insect's next chirp or burst. |
+| Warmth | 0.5 | Cricket chirp rate × (0.6 + 0.9·w) (× 0.6 → × 1.5). |
+| Wind | 0.3 | Leaves level × w (silent at 0). Wind walk speed × (0.5 + 1.5·w) (× 0.5 → × 2). Rustle grains only when the gust passes 0.5, so only above Wind 0.5. |
 
 **Acceptance**
 
@@ -337,6 +341,10 @@ A night forest is a quiet air bed, leaves moving in the wind, and a few insects 
 - [ ] The scene never sounds like a loop: the pattern of pauses and restarts keeps changing.
 
 **Excluded:** owls and night birds. Code-made birds sound like toys (see safety rules).
+
+## Frogs (parked)
+
+Frogs are parked. The first Forest recipe had an optional frog layer, off by default: each call 2–4 pulses of a 300–800 Hz tone through a band-pass (formant), 30–80 ms each, at 1 call per 3–15 s per frog, with a Frogs toggle. It had a high risk of sounding fake, and the user dropped it for unit 6, so Forest has no Frogs layer and no Frogs param.
 
 ## Soundscape: ocean
 
@@ -654,3 +662,16 @@ FLEAD sink=soloud ref_us=<n> jitter_us=<n> underruns=<n> starved_us=<n>      (on
 - The waterfall's digest baseline was replaced once, at the listening lock (parent P10): `.flow/evidence/71f22e2/baseline/digests.txt` replaces `0d4e546`'s for the waterfall; 26 of 28 cases changed, the two `poolSteal-*` cases did not.
 - CPU and battery (parent P9): host ratio 0.596 against the unit's start (recorded), `build/bench --min-factor 150` PASS. On the vivo `render_ratio_pct` 27.49 with zero underruns, above the 20.0 proxy; the stage-1 session was skipped with the user's agreement after a 3-hour screen-off night on a second phone measured about 92 mAh per hour above idle (about 1.45 % of the battery per hour). The battery share E was not measured; about 7.5 % is an estimate scaled from unit 2c.
 - Measured: the full mix at −20.01 LUFS (48 kHz) and −19.97 (44.1 kHz); phone-weighted loudness at defaults waterfall −21.70, Ocean −20.41, Stream −20.16 (spread 1.54 LU, parent P8). See `docs/decisions/waterfall-sound.md`.
+
+## Unit decisions: forest (unit 6)
+
+- Voices per individual: each of the 12 crickets and 4 katydids owns one persistent voice (`CricketVoice`, `KatydidVoice`) for the whole run, and only the rustle uses `VoicePool` grains. An insect is a train of raised-cosine pulses with whole-sample counters, crossing block edges freely; `VoicePool`'s attack and exponential decay cannot make that shape, and no shared primitive got a new envelope for it. A voice per individual also keeps its place, pitch and noise reader fixed and can never be stolen. Every individual always simulates; Insects only decides which slots sound, as a prefix of the slot order, read when a chirp or burst starts.
+- Fixed strata: every trait of an individual comes from its own stratum of the trait's range (12 strata for crickets, 4 for katydids), at a position inside the stratum drawn from the seed (0.25–0.75 of it). The seed rotates the pan strata (and the cricket pitch strata); the strata that set loudness (distance, tempo, pulses, pulse length) stay with the slot, so seeds differ in where the insects sit, not in how loud the chorus is.
+- Click split (as Ocean and Stream): an insect pulse after silence scores far above the limit 12, so the limit judges Forest without its grains (`forestWithoutGrains`, air and leaves); judged on the full mix, every click assertion but one failed. Rustle, crickets and katydids get the relative sweep check, `grainSweepRatio` ≤ 1.25 per param. The negative's host is Insects 0 and Warmth 0 (the fewest insects at the slowest chirp rate, so the click can land in a gap) with the click on a Wind change through 0.25, where the rustle stays silent: ratio 5.35 / 4.06 at 44.1 / 48 kHz at the lock, at least 2.0 required. Through Wind 0.5 the click landed on a pulse at 44.1 kHz and passed the comparison.
+- Fixed-spot check: one cricket alone at defaults, ten 60 s windows over 610 s. Each window's balance within 0.03 of the mean and the mean within 0.02 of `sin(pan·π/2)`; each window's pitch within 1 % of the median and the median within 2.5 % of the cricket's; each window's median gap within 10 % of the median over windows and that within 12 % of the nominal gap; at least 5 pauses, no two windows with one pause list, pause lengths spanning at least 2 s. Cases: cricket 0 at both rates and seed 2, crickets 1 and 2. Every cricket and katydid also holds its pan within 0.03 at Insects 1. Four negatives on real audio fail it: a window of another cricket, one paused window repeated, one window without pauses repeated, and cricket 0 judged as cricket 1.
+- S4 (a layer at most 22 LU under the mix) is checked at defaults, Insects 0, Warmth 0 and Wind 0, with exemptions where the contract makes a layer silent: the katydids at Insects 0, the leaves at Wind 0, and the rustle at every one of those settings (no grain spawns at Wind 0.5 or below). The rustle and the leaves are judged at Wind 1 instead.
+- Output trim reference: the mean of seeds 1 to 10 at defaults (48 kHz, 10–600 s), −20.00 ± 0.10. Seed 1 is one of the quietest seeds; a trim on it alone left the scene about 0.4 LU loud on average and one seed outside the −21..−19 level band. The layer balances stay on seed 1. Rule T, `new = old × 10^((−20.00 − mean)/20)`, at most three steps; the lock needed none (`.flow/evidence/2624f6a/lock/trim.txt`).
+- Picks by ear (vivo I2505, the user's choice; phone speaker, headphones for the follow-one-cricket question; files at −20 LUFS): round 1 picked A in all three groups, the doc recipe: crickets noise share 0.10 with plain pulses, katydids with pulses filling their whole period, leaves 2000–6000 Hz at Q 0.5 (`.flow/evidence/2624f6a/ab/round1/answers.txt`). Round 2 asked for the katydids 3 LU quieter and the leaves 3 LU louder (`.flow/evidence/2624f6a/ab/round2/answers.txt`); the nudged run was accepted (`.flow/evidence/2624f6a/ab/round2n1/answers.txt`). The lock proved the code renders the accepted state byte for byte, then removed the three levers left at their neutral values (chirp level ramp, carrier droop, katydid duty) with the hashes unchanged.
+- Balance, LU under the crickets alone (seed 1, 48 kHz, 10–120 s, defaults): katydids 9.02, air 18.00, leaves 9.01 (targets 9, 18, 9); rustle 8.19 under the leaves alone at Wind 1 (target 8). Final gains: Cricket 0.2, Katydid 0.158, Air 0.0386, Leaves 0.299, Rustle 2.69, Output trim 1.1.
+- `bandNoiseNorm` uses the band-pass's exact white-noise gain, `1 / (0.25·√(α/(1 + α)))` with `α = sin(2π·hz/rate)/(2q)`; the first, analytic form overstated it by 0.94–1.60 dB at the katydid bands. The chorus keeps its per-individual state in typed lists, so no double is boxed per block and the soak sees no steady-phase GC.
+- Measured on the host: the full mix at defaults, mean of seeds 1 to 10 (10–600 s), −19.996 LUFS at 48 kHz (lowest seed −20.32, highest −19.62) and −19.971 at 44.1 kHz (−20.30, −19.60). Phone-weighted loudness at defaults (10–70 s): Forest −20.17 as the mean of seeds 1 to 10, waterfall −21.70, Ocean −20.41, Stream −20.16, spread 1.54 LU (limit 2.0, parent P8). Bench medians (five runs, `--min-factor 150` PASS): Forest 517.7×, waterfall 168.7×, Ocean 311.5×, Stream 288.3×. Soak, 8 hours at both rates: no fault block, no steady-phase GC, every 10-minute window at about −20.1 to −20.4 LUFS, at most 9 active voices.
