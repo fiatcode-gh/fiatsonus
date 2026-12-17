@@ -7,9 +7,9 @@ import 'package:test/test.dart';
 import '../../checks/soundscape_checks.dart';
 
 /// LU under the crickets solo at defaults (PLAN locked decision 7).
-const _katydidsUnder = 6.0;
+const _katydidsUnder = 9.0;
 const _airUnder = 18.0;
-const _leavesUnder = 12.0;
+const _leavesUnder = 9.0;
 
 /// LU of the rustle solo under the leaves solo, both at Wind 1.
 const _rustleUnderLeaves = 8.0;

@@ -15,7 +15,7 @@ abstract final class ForestRecipe {
   ];
 
   /// Gain on the whole mix (tuned).
-  static const double outputTrim = 1.05;
+  static const double outputTrim = 1.1;
 
   // Air: low-passed pink noise.
 
@@ -27,7 +27,7 @@ abstract final class ForestRecipe {
   // Leaves: white noise through one band-pass that a slow walk moves.
 
   /// Leaves level at Wind 1 (tuned).
-  static const double leavesGain = 0.212;
+  static const double leavesGain = 0.299;
 
   /// Band centre at walk −1 and +1, in Hz.
   static const double leavesLowHz = 2000;
@@ -43,7 +43,7 @@ abstract final class ForestRecipe {
   // Rustle: short band-passed noise grains in gusts.
 
   /// Rustle grain level (tuned).
-  static const double rustleGain = 1.83;
+  static const double rustleGain = 2.69;
 
   /// Grains per second at gust 1.
   static const double rustleMaxRate = 10.0;
@@ -116,7 +116,7 @@ abstract final class ForestRecipe {
 
   /// Katydid individuals and level (tuned).
   static const int katydidSlots = 4;
-  static const double katydidGain = 0.224;
+  static const double katydidGain = 0.158;
 
   /// Band centre range in Hz and Q range.
   static const double katydidLowHz = 6000;
