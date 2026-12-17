@@ -6,6 +6,7 @@ const Map<String, String> _names = {
   'waterfall': 'Waterfall',
   'ocean': 'Ocean',
   'stream': 'Stream',
+  'forest': 'Forest',
 };
 
 /// The user-facing name of [id]; an id without an entry names itself.

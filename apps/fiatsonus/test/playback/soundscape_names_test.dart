@@ -23,6 +23,10 @@ void main() {
     expect(soundscapeName('stream'), 'Stream');
   });
 
+  test('forest is named Forest', () {
+    expect(soundscapeName('forest'), 'Forest');
+  });
+
   test('an unknown id names itself', () {
     expect(soundscapeName('nowhere'), 'nowhere');
   });
