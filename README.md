@@ -108,9 +108,10 @@ time over 10 minutes with the screen off, above the 20 % limit, with
 zero underruns. The battery session that limit calls for was not run:
 the user accepted a 3-hour screen-off night on a second phone instead,
 which cost about 92 mAh per hour above idle (about 1.45 % of the battery
-per hour) and played to the sleep timer without interruption. The
-engine's battery share was estimated (about 7.5 %), not measured. The
-waterfall's render digests were replaced once, at the listening lock.
+per hour, at about 90 % media volume) and played to the sleep timer
+without interruption. The engine's battery share was estimated (about
+7.5 %), not measured. The waterfall's render digests were replaced once,
+at the listening lock.
 See [docs/decisions/waterfall-sound.md](docs/decisions/waterfall-sound.md).
 
 ## Layout

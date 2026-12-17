@@ -55,6 +55,7 @@ Above 20.0 % render ratio, parent P9 asks for a unit 2c stage-1 battery session 
 - Continuous play 23:21:31 to 02:21:32, 3 h 00 min, ended by the app's 3-hour sleep timer with a clean stop; one foreground service and wake lock throughout, no interruption by the phone's battery saver.
 - Playing, screen off: 61 % to 55 %, charge counter 3,437 to 3,148 mAh, about 98.7 mAh per hour. Idle after the timer: about 6.8 mAh per hour.
 - So playing Waterfall cost about 92 mAh per hour above idle: about 1.45 % of the 6,348 mAh battery per hour, about 4.4 % for the 3-hour night. The charge counter is sparse, so these rates are close, not exact.
+- The phone's media volume was about 90 % (the user's report). The speaker amplifier's draw grows with volume, so this is close to the top of the range; a quieter night costs less.
 
 **E was estimated, not measured.** The night has no run without rendering (no S run), so its drain includes the speaker and audio path that any player pays. Unit 2c measured E = 4.40 % for the old waterfall at a render ratio of 16.2 % (`docs/decisions/battery-measurement.md`); if E grows in line with the render ratio, 27.49 % gives about 7.5 %, under the 10 % target. That figure is an estimate. The user judged the night enough and accepted it in place of the session.
 
