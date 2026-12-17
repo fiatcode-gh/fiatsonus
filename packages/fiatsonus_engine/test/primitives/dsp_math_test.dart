@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus_engine/src/primitives/dsp_math.dart';
@@ -130,6 +131,37 @@ void main() {
 
     test('computes ordinary powers', () {
       expect(powD(2.0, 3.0), 8.0);
+    });
+  });
+
+  group('sine01', () {
+    test('is exact at the quarter points', () {
+      expect(sine01(0.0), 0.0);
+      expect(sine01(0.25), 1.0);
+      expect(sine01(0.5), 0.0);
+      expect(sine01(0.75), -1.0);
+    });
+
+    test('is within 0.0011 of sin(2πp) across [0, 1)', () {
+      const n = 10000;
+      for (var i = 0; i < n; i++) {
+        final p = i / n;
+        expect(
+          (sine01(p) - math.sin(2 * math.pi * p)).abs(),
+          lessThanOrEqualTo(0.0011),
+          reason: 'p=$p',
+        );
+      }
+    });
+
+    test('is odd about half a cycle', () {
+      // A dyadic grid, so `p + 0.5` and `p + 0.5 - 1` are exact and the test
+      // judges sine01 rather than the rounding of its argument.
+      const n = 4096;
+      for (var i = 0; i < n; i++) {
+        final p = 0.5 * i / n;
+        expect(sine01(p), -sine01(p + 0.5), reason: 'p=$p');
+      }
     });
   });
 

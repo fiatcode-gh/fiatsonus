@@ -13,16 +13,6 @@ const int _stealFade = 64;
 /// Highest tone pitch as a fraction of the sample rate.
 const double _toneMaxInc = 0.45;
 
-/// `sin(2πp)` for `p` in `[0, 1)` within 0.0011: a parabola sharpened by one
-/// correction term. Pure arithmetic, so every platform renders the same.
-@pragma('vm:prefer-inline')
-double _sine01(double p) {
-  final u = p < 0.5 ? p : p - 1.0;
-  final z = 2.0 * u;
-  final y = 4.0 * z * (1.0 - z.abs());
-  return y + 0.225 * (y * y.abs() - y);
-}
-
 /// One grain: a mono noise table read through one filter, or a rising sine
 /// with no filter, either through one envelope, panned into the stereo mix.
 final class Voice {
@@ -60,7 +50,7 @@ final class Voice {
       var p = phase, d = inc;
       final step = incStep;
       for (var i = from; i < to; i++) {
-        scratch[i] = _sine01(p);
+        scratch[i] = sine01(p);
         p += d;
         if (p >= 1.0) p -= 1.0;
         if (d < _toneMaxInc) d += step;

@@ -15,6 +15,7 @@ final class Modulator {
   double _phase = 0.0;
   double _inc = 0.0;
   double _value = 0.0;
+  double _rateScale = 1.0;
 
   /// Clamps both bounds to 0.001..20 Hz and swaps them when reversed.
   Modulator(Rng rng, {required double minHz, required double maxHz})
@@ -42,9 +43,19 @@ final class Modulator {
     _inc = inc < 1.0 ? inc : 1.0;
   }
 
+  /// Walk speed multiplier, 0.1..10; 1.0 is the walk drawn from `minHz..maxHz`.
+  double get rateScale => _rateScale;
+
+  /// Clamps to 0.1..10; NaN is ignored.
+  set rateScale(double scale) {
+    if (scale.isNaN) return;
+    _rateScale = clampD(scale, 0.1, 10.0);
+  }
+
   /// Advances one block and returns the new value in [-1, 1].
   double next() {
-    _phase += _inc;
+    final step = _inc * _rateScale;
+    _phase += step < 1.0 ? step : 1.0;
     if (_phase >= 1.0) {
       _phase -= 1.0;
       _a = _b;

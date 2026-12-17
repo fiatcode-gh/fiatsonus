@@ -24,5 +24,16 @@ double flushDenormal(double x) =>
 double powD(double base, double exponent) =>
     math.pow(base > 0 ? base : 0.0, exponent).toDouble();
 
+/// `sin(2πp)` for `p` in `[0, 1)` within 0.0011: a parabola sharpened by one
+/// correction term. Exactly 0 at 0 and 0.5, 1 at 0.25 and −1 at 0.75. Pure
+/// arithmetic, so every platform renders the same.
+@pragma('vm:prefer-inline')
+double sine01(double p) {
+  final u = p < 0.5 ? p : p - 1.0;
+  final z = 2.0 * u;
+  final y = 4.0 * z * (1.0 - z.abs());
+  return y + 0.225 * (y * y.abs() - y);
+}
+
 /// Linear gain for a level in decibels.
 double dbToGain(double db) => powD(10.0, db / 20.0);
