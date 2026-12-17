@@ -105,12 +105,9 @@ abstract final class ForestRecipe {
   static const double cricketWobbleMaxHz = 2.0;
   static const double cricketWobbleDepth = 0.005;
 
-  /// Ladder C: share of band noise in a pulse, its Q, the rise in dB over a
-  /// chirp, and the pitch droop over a pulse (share of the carrier).
+  /// Share of band noise in a pulse, and its Q.
   static const double cricketNoiseShare = 0.10;
   static const double cricketNoiseQ = 8.0;
-  static const double chirpRampDb = 0.0;
-  static const double pulseDroop = 0.0;
 
   // Katydids: persistent individuals buzzing band-noise pulses in bursts.
 
@@ -124,11 +121,9 @@ abstract final class ForestRecipe {
   static const double katydidMinQ = 3.0;
   static const double katydidMaxQ = 6.0;
 
-  /// Pulse rate range in Hz; ladder K: pulse length as a share of the pulse
-  /// period.
+  /// Pulse rate range in Hz; a pulse lasts its whole period.
   static const double katydidMinPulseHz = 30;
   static const double katydidMaxPulseHz = 80;
-  static const double katydidDuty = 1.0;
 
   /// Burst length range, and gap range from burst start to burst start, in
   /// seconds.

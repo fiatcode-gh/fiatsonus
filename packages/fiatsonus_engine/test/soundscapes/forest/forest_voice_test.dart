@@ -183,19 +183,13 @@ CricketVoice _cricketVoice(
   int rate,
   CricketTraits t, {
   double noiseShare = 0,
-  double ramp = 0,
-  double droop = 0,
   int noisePos = 0,
 }) =>
-    CricketVoice(noiseShare: noiseShare, chirpRampDb: ramp, pulseDroop: droop)
+    CricketVoice(noiseShare: noiseShare)
       ..prepare(rate, t, _white(rate), noisePos);
 
-KatydidVoice _katydidVoice(
-  int rate,
-  KatydidTraits t, {
-  double duty = 1.0,
-  int noisePos = 0,
-}) => KatydidVoice(duty: duty)..prepare(rate, t, _white(rate), noisePos);
+KatydidVoice _katydidVoice(int rate, KatydidTraits t, {int noisePos = 0}) =>
+    KatydidVoice()..prepare(rate, t, _white(rate), noisePos);
 
 int _pulseLen(CricketTraits t, int rate) => (t.pulseSeconds * rate).round();
 
@@ -207,14 +201,12 @@ int _chirpFrames(CricketTraits t, int rate) =>
 
 int _kPeriod(KatydidTraits t, int rate) => (rate / t.pulseHz).round();
 
-int _kLen(KatydidTraits t, int rate, double duty) =>
-    math.max(8, (duty * rate / t.pulseHz).round());
-
 int _kPulses(KatydidTraits t, double seconds) =>
     math.max(1, (seconds * t.pulseHz).floor());
 
-int _burstFrames(KatydidTraits t, int rate, double seconds, double duty) =>
-    (_kPulses(t, seconds) - 1) * _kPeriod(t, rate) + _kLen(t, rate, duty);
+/// A katydid pulse lasts its whole period.
+int _burstFrames(KatydidTraits t, int rate, double seconds) =>
+    _kPulses(t, seconds) * _kPeriod(t, rate);
 
 /// Traits for the envelope tests: 1152 samples per pulse (a multiple of the
 /// carrier period) and a carrier of 24 samples per cycle, so carrier peaks
@@ -317,42 +309,19 @@ void main() {
       }
     });
 
-    test('pulseDroop 0.02 lengthens the last quarter by 0.5..2.5 %', () {
-      for (final rate in _rates) {
-        final t = _cricket(hz: 4000, pulseSeconds: 0.025);
-        final n = _pulseLen(t, rate);
-        final v = _cricketVoice(rate, t, droop: 0.02)..begin(0, _level, 1.0);
-        final (l, _) = _run(v.render, n);
-        final first = _halfPeriod(_crossings(l, 1, n ~/ 4));
-        final last = _halfPeriod(_crossings(l, 3 * n ~/ 4, n));
-        expect(
-          last / first - 1,
-          inInclusiveRange(0.005, 0.025),
-          reason: '$rate',
-        );
-      }
-    });
-
-    test('chirpRampDb: pulses rise to level; 0 keeps them alike', () {
+    test('every pulse of a chirp peaks at level', () {
       for (final rate in _rates) {
         final t = _exactCricket(rate, pulses: 4);
         final period = _pulsePeriod(t, rate);
         final full = _level * Panner.left(0);
-        for (final ramp in [6.0, 0.0]) {
-          final why = '$rate ramp $ramp';
-          final v = _cricketVoice(rate, t, ramp: ramp)..begin(0, _level, 1.0);
-          final (l, _) = _run(v.render, _chirpFrames(t, rate));
-          final peaks = [
-            for (var k = 0; k < 4; k++) _peak(l, k * period, k * period + 1152),
-          ];
-          expect(peaks.last, closeTo(full, 0.01 * full), reason: why);
-          for (var k = 1; k < 4; k++) {
-            expect(
-              ratioDb(peaks[k], peaks[k - 1]),
-              closeTo(ramp / 3, ramp == 0 ? 1e-4 : 0.3),
-              reason: '$why pulse $k',
-            );
-          }
+        final v = _cricketVoice(rate, t)..begin(0, _level, 1.0);
+        final (l, _) = _run(v.render, _chirpFrames(t, rate));
+        for (var k = 0; k < 4; k++) {
+          expect(
+            _peak(l, k * period, k * period + 1152),
+            closeTo(full, 0.01 * full),
+            reason: '$rate pulse $k',
+          );
         }
       }
     });
@@ -502,56 +471,33 @@ void main() {
   group('KatydidVoice', () {
     test('burst shape: pulses, spacing, length, zeros', () {
       for (final rate in _rates) {
-        for (final duty in [1.0, 0.5, 1e-4]) {
-          final t = _katydid(pulseHz: 37);
-          const seconds = 0.33;
-          const offset = 50;
-          final why = '$rate duty $duty';
-          final v = _katydidVoice(rate, t, duty: duty)
-            ..begin(offset, _level, seconds);
-          final end = offset + _burstFrames(t, rate, seconds, duty);
-          final (l, r) = _run(
-            v.render,
-            end + 2 * kBlockFrames,
-            before: (s) {
-              if (s > 0) expect(v.isActive, s < end, reason: '$why at $s');
-            },
-          );
-          expect(v.isActive, isFalse, reason: why);
-          final pulses = _kPulses(t, seconds);
-          expect(pulses, 12);
-          for (final ch in [l, r]) {
-            final runs = _runs(ch);
-            expect(runs.length, pulses, reason: why);
-            for (var k = 0; k < pulses; k++) {
-              expect(runs[k], (
-                offset + 1 + k * _kPeriod(t, rate),
-                _kLen(t, rate, duty) - 1,
-              ), reason: '$why pulse $k');
-            }
+        final t = _katydid(pulseHz: 37);
+        const seconds = 0.33;
+        const offset = 50;
+        final why = '$rate';
+        final v = _katydidVoice(rate, t)..begin(offset, _level, seconds);
+        final end = offset + _burstFrames(t, rate, seconds);
+        final (l, r) = _run(
+          v.render,
+          end + 2 * kBlockFrames,
+          before: (s) {
+            if (s > 0) expect(v.isActive, s < end, reason: '$why at $s');
+          },
+        );
+        expect(v.isActive, isFalse, reason: why);
+        final pulses = _kPulses(t, seconds);
+        expect(pulses, 12);
+        final period = _kPeriod(t, rate);
+        for (final ch in [l, r]) {
+          final runs = _runs(ch);
+          expect(runs.length, pulses, reason: why);
+          for (var k = 0; k < pulses; k++) {
+            expect(runs[k], (
+              offset + 1 + k * period,
+              period - 1,
+            ), reason: '$why pulse $k');
           }
         }
-      }
-    });
-
-    test('burst RMS scales with sqrt(duty)', () {
-      for (final rate in _rates) {
-        final t = _katydid();
-        const seconds = 1.0;
-        double energy(double duty) {
-          final v = _katydidVoice(rate, t, duty: duty);
-          final frames = _burstFrames(t, rate, seconds, 1.0);
-          var e = 0.0;
-          for (var b = 0; b < 20; b++) {
-            v.begin(0, _level, seconds);
-            final (l, _) = _run(v.render, frames);
-            e += _energy(l, 0, frames);
-          }
-          return e;
-        }
-
-        final ratio = math.sqrt(energy(1.0) / energy(0.5));
-        expect(ratio, closeTo(math.sqrt2, 0.15 * math.sqrt2), reason: '$rate');
       }
     });
 
@@ -560,7 +506,7 @@ void main() {
         for (final rate in _rates) {
           final t = _katydid(hz: hz, q: q);
           const seconds = 1.5;
-          final frames = _burstFrames(t, rate, seconds, 1.0);
+          final frames = _burstFrames(t, rate, seconds);
           final v = _katydidVoice(rate, t, noisePos: 777)
             ..begin(0, _level, seconds);
           final (l, r) = _run(v.render, frames);
@@ -600,10 +546,7 @@ void main() {
         const offset = 9;
         const seconds = 0.5;
         final v = _katydidVoice(rate, t)..begin(offset, _level, seconds);
-        final (l, r) = _run(
-          v.render,
-          offset + _burstFrames(t, rate, seconds, 1.0),
-        );
+        final (l, r) = _run(v.render, offset + _burstFrames(t, rate, seconds));
         for (var k = 0; k < _kPulses(t, seconds); k++) {
           final i = offset + k * _kPeriod(t, rate);
           expect(l[i], 0.0, reason: '$rate pulse $k');
@@ -617,14 +560,14 @@ void main() {
       for (final rate in _rates) {
         final t = _katydid();
         final period = _kPeriod(t, rate);
-        final len = _kLen(t, rate, 0.5);
+        final len = period;
         final endAt =
             ((period + len ~/ 2) / kBlockFrames).ceil() * kBlockFrames;
         expect(endAt, lessThan(period + len - 1));
-        final v = _katydidVoice(rate, t, duty: 0.5)..begin(0, _level, 1.0);
+        final v = _katydidVoice(rate, t)..begin(0, _level, 1.0);
         final (l, _) = _run(
           v.render,
-          _burstFrames(t, rate, 1.0, 0.5),
+          _burstFrames(t, rate, 1.0),
           before: (s) {
             if (s == endAt) v.endAfterPulse();
           },
@@ -643,7 +586,7 @@ void main() {
         for (final pan in [-0.9, 0.0, 0.9]) {
           final t = _katydid(pan: pan);
           final v = _katydidVoice(rate, t)..begin(0, _level, 0.3);
-          final (l, r) = _run(v.render, _burstFrames(t, rate, 0.3, 1.0));
+          final (l, r) = _run(v.render, _burstFrames(t, rate, 0.3));
           final expected = Panner.left(pan) / Panner.right(pan);
           expect(
             rms(l) / rms(r),
@@ -658,18 +601,17 @@ void main() {
       for (final rate in _rates) {
         final t = _katydid(pulseHz: 80);
         const seconds = 0.05;
-        final frames = _burstFrames(t, rate, seconds, 0.6);
+        final frames = _burstFrames(t, rate, seconds);
         final (ref, _) = _run(
           (_katydidVoice(
             rate,
             t,
-            duty: 0.6,
             noisePos: 5,
           )..begin(0, _level, seconds)).render,
           frames,
         );
         for (var offset = 0; offset < kBlockFrames; offset++) {
-          final v = _katydidVoice(rate, t, duty: 0.6, noisePos: 5)
+          final v = _katydidVoice(rate, t, noisePos: 5)
             ..begin(offset, _level, seconds);
           final (l, _) = _run(v.render, offset + frames);
           for (var i = 0; i < offset; i++) {
@@ -688,7 +630,7 @@ void main() {
       for (final rate in _rates) {
         final t = _katydid(hz: 6000, q: 3);
         const seconds = 0.3;
-        final frames = _burstFrames(t, rate, seconds, 1.0);
+        final frames = _burstFrames(t, rate, seconds);
         final v = KatydidVoice()..prepare(rate, t, _white(rate), 99);
         var sum = 0.0;
         for (var b = 0; b < 200; b++) {
@@ -706,7 +648,7 @@ void main() {
       for (final rate in _rates) {
         final t = _katydid();
         const seconds = 0.2;
-        final frames = _burstFrames(t, rate, seconds, 1.0);
+        final frames = _burstFrames(t, rate, seconds);
         final v = _katydidVoice(rate, t)..begin(0, _level, seconds);
         _run(v.render, kBlockFrames);
         v.reset();

@@ -145,12 +145,9 @@ abstract base class _PulseTrain {
 }
 
 /// One cricket: chirps of sine pulses with a share of band noise at the
-/// carrier, an optional level ramp across the chirp and an optional pitch
-/// droop inside each pulse.
+/// carrier.
 final class CricketVoice extends _PulseTrain {
   final double _noiseShare;
-  final double _chirpRampDb;
-  final double _pulseDroop;
 
   int _rate = 48000;
   double _hz = 0.0;
@@ -162,12 +159,8 @@ final class CricketVoice extends _PulseTrain {
   double _inc = 0.0;
   double _phase = 0.0;
 
-  /// The levers default to the recipe; only tests and ear rounds pass them.
-  CricketVoice({
-    this._noiseShare = ForestRecipe.cricketNoiseShare,
-    this._chirpRampDb = ForestRecipe.chirpRampDb,
-    this._pulseDroop = ForestRecipe.pulseDroop,
-  });
+  /// The noise share defaults to the recipe; only tests pass it.
+  CricketVoice({this._noiseShare = ForestRecipe.cricketNoiseShare});
 
   /// Takes the cricket's [traits]; the band noise reads [white] from
   /// [noisePos] on.
@@ -192,7 +185,7 @@ final class CricketVoice extends _PulseTrain {
         ForestRecipe.bandNoiseNorm(_hz, ForestRecipe.cricketNoiseQ, sampleRate);
   }
 
-  /// Starts a chirp [offset] frames into the next rendered block, its last
+  /// Starts a chirp [offset] frames into the next rendered block, every
   /// pulse at [level], the carrier at `hz × pitchScale`.
   void begin(int offset, double level, double pitchScale) {
     _level = level;
@@ -210,37 +203,27 @@ final class CricketVoice extends _PulseTrain {
     int end,
     int k0,
   ) {
-    final n = _chirpPulses;
-    final level = n > 1 && _chirpRampDb != 0.0
-        ? _level * dbToGain(-_chirpRampDb * (n - 1 - _pulse) / (n - 1))
-        : _level;
-    final gl = level * _panL, gr = level * _panR;
-    final ng = _noiseGain, inc = _inc, drop = _inc * _pulseDroop * _invLen;
+    final gl = _level * _panL, gr = _level * _panR;
+    final ng = _noiseGain, inc = _inc;
     _bandNoise(scratch, start, end);
     var phase = _phase;
     for (var j = start, k = k0; j < end; j++, k++) {
       final s = _env(k) * (sine01(phase) + ng * scratch[j]);
       left[j] += s * gl;
       right[j] += s * gr;
-      phase += inc - drop * k;
+      phase += inc;
       if (phase >= 1.0) phase -= 1.0;
     }
     _phase = phase;
   }
 }
 
-/// One katydid: bursts of band-noise pulses.
+/// One katydid: bursts of band-noise pulses, each lasting its whole period.
 final class KatydidVoice extends _PulseTrain {
-  final double _duty;
-
   double _pulseHz = 1.0;
-  int _pulseLen = 1;
   int _pulsePeriod = 1;
   double _norm = 0.0;
   double _gain = 0.0;
-
-  /// The duty defaults to the recipe; only tests and ear rounds pass it.
-  KatydidVoice({this._duty = ForestRecipe.katydidDuty});
 
   /// Takes the katydid's [traits]; the band noise reads [white] from
   /// [noisePos] on.
@@ -253,8 +236,6 @@ final class KatydidVoice extends _PulseTrain {
     _prepareTrain(sampleRate, white, noisePos, traits.pan);
     _pulseHz = traits.pulseHz;
     _pulsePeriod = (sampleRate / _pulseHz).round();
-    final len = (_duty * sampleRate / _pulseHz).round();
-    _pulseLen = len > 8 ? len : 8;
     _band.set(BiquadType.bandPass, traits.hz, traits.q);
     _norm = ForestRecipe.bandNoiseNorm(traits.hz, traits.q, sampleRate);
   }
@@ -264,7 +245,7 @@ final class KatydidVoice extends _PulseTrain {
   void begin(int offset, double level, double seconds) {
     _gain = level * _norm;
     final pulses = (seconds * _pulseHz).floor();
-    _start(offset, _pulseLen, _pulsePeriod, pulses > 1 ? pulses : 1);
+    _start(offset, _pulsePeriod, _pulsePeriod, pulses > 1 ? pulses : 1);
   }
 
   @override
