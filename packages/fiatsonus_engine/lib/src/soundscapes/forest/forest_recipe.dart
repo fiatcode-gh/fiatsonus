@@ -298,9 +298,12 @@ abstract final class ForestRecipe {
   }
 
   /// Gain that brings table noise (RMS 0.25) through a band-pass at [hz] and
-  /// [q] to RMS 1 at [sampleRate].
-  static double bandNoiseNorm(double hz, double q, int sampleRate) =>
-      1 / (0.25 * math.sqrt(math.pi * hz / (q * sampleRate)));
+  /// [q] to RMS 1 at [sampleRate]. The band-pass's white-noise power gain is
+  /// exactly `α / (1 + α)` with `α = sin(2π·hz/rate) / (2q)` (its `α`).
+  static double bandNoiseNorm(double hz, double q, int sampleRate) {
+    final alpha = math.sin(2 * math.pi * hz / sampleRate) / (2 * q);
+    return 1 / (0.25 * math.sqrt(alpha / (1 + alpha)));
+  }
 
   /// Fits a chirp of [pulses] pulses [pulseSeconds] long into its share of
   /// the shortest gap at [chirpsPerSecond]: drops pulses down to

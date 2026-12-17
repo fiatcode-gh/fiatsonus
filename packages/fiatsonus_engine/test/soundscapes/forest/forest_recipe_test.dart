@@ -31,8 +31,11 @@ double _spotGainFormula(double metres, double hz) => math.max(
       math.sqrt(1 + math.pow(hz / (R.airCornerHzMetres / metres), 2)),
 );
 
-double _normFormula(double hz, double q, int rate) =>
-    1 / (0.25 * math.sqrt(math.pi * hz / (q * rate)));
+/// The band-pass's white-noise power gain is `α / (1 + α)`.
+double _normFormula(double hz, double q, int rate) {
+  final alpha = math.sin(2 * math.pi * hz / rate) / (2 * q);
+  return 1 / (0.25 * math.sqrt(alpha / (1 + alpha)));
+}
 
 void _expectPermutation(List<int> table, int n, String name) {
   expect(table.length, n, reason: name);
@@ -148,8 +151,37 @@ void main() {
     );
   });
 
+  test('bandNoiseNorm is the exact power gain of the band-pass', () {
+    for (final (hz, q, rate) in [
+      (4500.0, 8.0, 48000),
+      (6000.0, 3.0, 44100),
+      (9000.0, 6.0, 44100),
+      (9000.0, 6.0, 48000),
+    ]) {
+      final impulse = Float32List(rate)..[0] = 1;
+      (Biquad()
+            ..prepare(rate)
+            ..set(BiquadType.bandPass, hz, q))
+          .processMono(impulse, 0, impulse.length);
+      var gain = 0.0;
+      for (final y in impulse) {
+        gain += y * y;
+      }
+      final norm = R.bandNoiseNorm(hz, q, rate);
+      expect(
+        0.0625 * norm * norm * gain,
+        closeTo(1, 1e-5),
+        reason: '$hz Hz Q $q at $rate',
+      );
+    }
+  });
+
   test('bandNoiseNorm brings band-passed table noise to RMS 1', () {
-    for (final (hz, q, rate) in [(4500.0, 8.0, 48000), (7500.0, 4.0, 44100)]) {
+    for (final (hz, q, rate) in [
+      (4500.0, 8.0, 48000),
+      (7500.0, 4.0, 44100),
+      (9000.0, 6.0, 44100),
+    ]) {
       final white = NoiseBank(rate, 1).white;
       final buf = Float32List(10 * rate);
       white.readMono(buf, 0, 0, 0, buf.length);
@@ -163,7 +195,7 @@ void main() {
       }
       expect(
         ratioDb(rms(buf, rate ~/ 10), 1).abs(),
-        lessThanOrEqualTo(1.5),
+        lessThanOrEqualTo(0.3),
         reason: '$hz Hz Q $q at $rate',
       );
     }
