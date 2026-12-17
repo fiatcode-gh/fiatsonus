@@ -104,6 +104,22 @@ const Map<String, List<(String, String)>> _signOff = {
     ),
     ('No audible repeat in the 10-minute file.', '15-defaults-long.wav'),
   ],
+  'forest': [
+    (
+      'No insect sounds like an alarm, a beep, or a phone tone.',
+      '01-defaults.wav, 02-insects-0.wav, 03-insects-1.wav, 05-warmth-1.wav',
+    ),
+    (
+      'With headphones you can follow one cricket for a minute at a fixed '
+          'spot.',
+      '01-defaults.wav (headphones)',
+    ),
+    (
+      'The scene never sounds like a loop: the pattern of pauses and restarts '
+          'keeps changing.',
+      '11-defaults-long.wav',
+    ),
+  ],
 };
 
 /// Extra 30 s files per soundscape: file name, what it plays, its params.

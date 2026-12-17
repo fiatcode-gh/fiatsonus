@@ -58,6 +58,20 @@ const List<String> _streamFiles = [
   '15-defaults-long.wav',
 ];
 
+const List<String> _forestFiles = [
+  '01-defaults.wav',
+  '02-insects-0.wav',
+  '03-insects-1.wav',
+  '04-warmth-0.wav',
+  '05-warmth-1.wav',
+  '06-wind-0.wav',
+  '07-wind-1.wav',
+  '08-sweep-insects.wav',
+  '09-sweep-warmth.wav',
+  '10-sweep-wind.wav',
+  '11-defaults-long.wav',
+];
+
 const RenderSummary _summary = RenderSummary(
   frames: 1,
   peak: 11500,
@@ -302,6 +316,45 @@ void main() {
           .toList();
       final questions = _docAcceptance('stream');
       expect(questions, hasLength(7));
+      expect(signOff, hasLength(questions.length));
+      for (var i = 0; i < signOff.length; i++) {
+        expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));
+      }
+    });
+
+    test('every file name it mentions is an item', () {
+      final names = {for (final i in items) i.fileName};
+      final mentioned = RegExp(r'\d\d-[a-z0-9-]+\.wav')
+          .allMatches(readme.substring(readme.indexOf('Sign-off:')))
+          .map((m) => m.group(0)!);
+      expect(mentioned, isNotEmpty);
+      for (final n in mentioned) {
+        expect(names, contains(n));
+      }
+    });
+  });
+
+  group('forest', () {
+    final items = listeningSet('forest');
+    final readme = listeningReadme('forest', items, [
+      for (final _ in items) _summary,
+    ]);
+    final lines = readme.split('\n');
+
+    test('gives 11 items in order', () {
+      expect([for (final i in items) i.fileName], _forestFiles);
+      expect(items.last.job.seconds, 600);
+    });
+
+    test('sign-off questions are the doc Acceptance list word for word', () {
+      final start = lines.indexWhere((l) => l.startsWith('Sign-off:'));
+      final end = lines.indexWhere((l) => l.startsWith('Also note'));
+      final signOff = lines
+          .sublist(start + 1, end)
+          .where((l) => l.startsWith('  [ ] '))
+          .toList();
+      final questions = _docAcceptance('night insects / forest');
+      expect(questions, hasLength(3));
       expect(signOff, hasLength(questions.length));
       for (var i = 0; i < signOff.length; i++) {
         expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));
