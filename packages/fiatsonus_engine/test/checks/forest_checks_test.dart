@@ -15,7 +15,7 @@ const _config = SoundscapeCheckConfig(
   lufsMax: -19.0,
   // The edge and corner renders measure -26.81 (48 kHz) to -16.36
   // (44.1 kHz): widened by 3 LU and rounded out.
-  edgeLufsMin: -31.0,
+  edgeLufsMin: -30.0,
   edgeLufsMax: -13.0,
   levelSeconds: 600,
   // Kept at 0.5 while the fade-law check passes at both rates (the limiter
@@ -24,10 +24,10 @@ const _config = SoundscapeCheckConfig(
   stressGain: 0.5,
   // The click metric judges air and leaves only: an insect pulse after
   // silence scores far above the limit 12. Judging the full mix failed every
-  // click assertion but the 44.1 kHz insects sweep: maxJumpZ 12.95 (insects
-  // sweep, 48 kHz), 15.45 / 20.59 (warmth), 13.96 / 13.55 (wind), 15.07 /
-  // 18.18 (toggle), 13.96 / 13.06 (edges), 13.79 / 15.20 (20 cycles), at
-  // 44.1 / 48 kHz. The grain layers get the relative sweep check below.
+  // click assertion except the insects sweeps (which pass at both rates):
+  // maxJumpZ 15.44 / 15.91 (warmth sweep), 13.95 / 13.55 (wind sweep),
+  // 13.75 / 17.44 (toggle), 13.96 / 13.55 (edges), 12.55 / 14.32 (20 cycles),
+  // at 44.1 / 48 kHz. The grain layers get the relative sweep check below.
   makeClickScape: forestWithoutGrains,
 );
 
