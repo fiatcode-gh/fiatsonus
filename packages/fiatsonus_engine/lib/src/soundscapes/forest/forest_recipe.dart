@@ -87,7 +87,6 @@ abstract final class ForestRecipe {
 
   /// Pulses per chirp.
   static const int cricketMinPulses = 3;
-  static const int cricketMaxPulses = 6;
 
   /// Pulse length range in seconds; pulse starts are
   /// `pulsePeriodRatio × pulse length` apart.
@@ -257,13 +256,16 @@ abstract final class ForestRecipe {
 
   /// Crickets that sound at [insects]: 3..12, 8 at 0.5.
   static int cricketCount(double insects) =>
-      cricketMinCount + (9 * insects + 0.5).floor();
+      cricketMinCount +
+      ((cricketSlots - cricketMinCount) * insects + 0.5).floor();
 
   /// Katydids that sound at [insects]: 0..4, 2 at 0.5.
-  static int katydidCount(double insects) => (4 * insects + 0.5).floor();
+  static int katydidCount(double insects) =>
+      (katydidSlots * insects + 0.5).floor();
 
   /// Cricket chirp rate scale at [warmth]: 0.6..1.5.
-  static double chirpRateScale(double warmth) => 0.6 + 0.9 * warmth;
+  static double chirpRateScale(double warmth) =>
+      warmthMinScale + (warmthMaxScale - warmthMinScale) * warmth;
 
   /// Leaves band centre in Hz at [walk] in −1..1.
   static double leavesHz(double walk) =>
