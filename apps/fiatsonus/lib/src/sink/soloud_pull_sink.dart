@@ -57,7 +57,13 @@ final class SoloudPullSink implements DeviceSink {
         if (!_demand.isCompleted) _demand.complete();
       },
     );
-    _handle = soloud.play(source);
+    // SoLoud's pan law scales a centred voice by cos(pi/4) per channel, about
+    // -3 dB below the engine's level; full volume on both channels plays the
+    // stereo mix as rendered. The engine's limiter keeps it under -1 dBFS.
+    final handle = _handle = soloud.play(source, paused: true);
+    soloud
+      ..setPanAbsolute(handle, 1, 1)
+      ..setPause(handle, false);
   }
 
   @override

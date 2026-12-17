@@ -71,6 +71,7 @@ The user-judged night check of the main screen was dropped from acceptance (cont
 - **On the vivo, a power change wakes the screen.** The software unplug ran after `KEYCODE_SLEEP` and turned the screen back on: capsule 9 failed with `timer_run.sh: the screen woke during the run` at `5f0355a`. `086a80c` unplugs before the screen goes off and checks the screen is still off after forced Doze; the rerun shows `mWakefulness=Asleep` at start and end.
 - **The leftover-notification race still happens.** The repair from unit 2 (cancel notification 1124 once its foreground flag is gone) covered it every time: `repaired=3` of 20 in-app stops and `repaired=1` of 10 notification stops, 4 repair lines in `stress-100` and 1 in `playback-flow`, with zero leftovers.
 - **The integration tests open the debug page first.** The keys `phase`, `stats` and `error` live there now; a test that skips the long-press on `appTitle` finds nothing.
+- **SoLoud's pan law costs 3 dB.** A voice played at the default pan 0 gets ×cos(π/4) ≈ 0.707 on each channel (`soloud_core_voiceops.cpp`, `setVoicePan_internal`), so until 2026-12-17 every soundscape reached the phone about 3 dB below the engine's −20 LUFS. `SoloudPullSink.start` now plays the stream paused, sets `setPanAbsolute(handle, 1, 1)` (as SoLoud's own `playBackground` does) and then unpauses. The engine's limiter keeps the output under −1 dBFS, so SoLoud's hard clip at ±1 is never reached.
 
 ## Open
 
