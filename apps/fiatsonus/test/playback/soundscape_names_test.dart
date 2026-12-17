@@ -27,6 +27,10 @@ void main() {
     expect(soundscapeName('forest'), 'Forest');
   });
 
+  test('city is named City', () {
+    expect(soundscapeName('city'), 'City');
+  });
+
   test('an unknown id names itself', () {
     expect(soundscapeName('nowhere'), 'nowhere');
   });

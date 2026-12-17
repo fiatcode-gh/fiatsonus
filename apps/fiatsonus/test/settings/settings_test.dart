@@ -56,7 +56,8 @@ void main() {
       '"ocean":{"size":0.5,"rhythm":0.5,"distance":0.3,"beach":0.0,'
       '"wind":0.2},'
       '"stream":{"flow":0.5,"size":0.4,"rockiness":0.4,"distance":0.3},'
-      '"forest":{"insects":0.5,"warmth":0.5,"wind":0.3}}}',
+      '"forest":{"insects":0.5,"warmth":0.5,"wind":0.3},'
+      '"city":{"traffic":0.4,"distance":0.6,"time":0.5}}}',
     );
   });
 
