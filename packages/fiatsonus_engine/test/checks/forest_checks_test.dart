@@ -13,14 +13,14 @@ const _config = SoundscapeCheckConfig(
   id: 'forest',
   lufsMin: -21.0,
   lufsMax: -19.0,
-  // The edge and corner renders measure -27.22 (every param 0, 48 kHz) to
-  // -17.03 (every param 1, 44.1 kHz): widened by 3 LU and rounded out.
+  // The edge and corner renders measure -26.81 (48 kHz) to -16.36
+  // (44.1 kHz): widened by 3 LU and rounded out.
   edgeLufsMin: -31.0,
-  edgeLufsMax: -14.0,
+  edgeLufsMax: -13.0,
   levelSeconds: 600,
   // Kept at 0.5 while the fade-law check passes at both rates (the limiter
   // must stay linear, peak under 16000). The 55 s default render peaks at
-  // 7428 (44.1 kHz) and 7566 (48 kHz) at 0.5.
+  // 7172 (44.1 kHz) and 7439 (48 kHz) at 0.5.
   stressGain: 0.5,
   // The click metric judges air and leaves only: an insect pulse after
   // silence scores far above the limit 12. Judging the full mix failed every
@@ -40,8 +40,8 @@ const _grainSweepParams = ['insects', 'warmth', 'wind'];
 const _clickHostBase = {'insects': 0.0, 'warmth': 0.0};
 
 /// Wind value at which the negative's click fires. At 0.5 the click landed
-/// on a pulse at 44.1 kHz (ratio 0.77 / 2.29 at 44.1 / 48 kHz); at 0.25 it
-/// lands in a gap (6.32 / 6.05). Wind <= 0.5 keeps the rustle silent.
+/// on a pulse at 44.1 kHz (ratio 0.66 / 1.46 at 44.1 / 48 kHz); at 0.25 it
+/// lands in a gap (5.35 / 4.06). Wind <= 0.5 keeps the rustle silent.
 const _clickThreshold = 0.25;
 
 /// Smallest ratio the negative must reach.
