@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../primitives/dsp_math.dart';
 import '../../primitives/event_scheduler.dart';
 import '../../primitives/rng.dart';
@@ -26,12 +28,12 @@ final class ForestChorus {
 
   /// Seconds of pause left per individual, crickets then katydids; > 0 =
   /// paused.
-  final List<double> _pauseLeft = List<double>.filled(_c + _k, 0);
+  final Float64List _pauseLeft = Float64List(_c + _k);
 
   /// Drift per cricket as a share of its own tempo.
-  final List<double> _drift = List<double>.filled(_c, 0);
-  final List<double> _tempo;
-  final List<double> _burstSeconds = List<double>.filled(_k, 0);
+  final Float64List _drift = Float64List(_c);
+  final Float64List _tempo;
+  final Float64List _burstSeconds = Float64List(_k);
 
   int _sampleRate = 48000;
   bool _hushedOnce = false;
@@ -63,10 +65,9 @@ final class ForestChorus {
       ),
       _burstValues = List<Rng>.generate(_k, (j) => Rng(Rng.mix(seed, 220 + j))),
       _katydidHush = List<Rng>.generate(_k, (j) => Rng(Rng.mix(seed, 260 + j))),
-      _tempo = List<double>.generate(
-        _c,
-        (k) => individuals.crickets[k].chirpsPerSecond,
-      );
+      _tempo = Float64List.fromList([
+        for (final c in individuals.crickets) c.chirpsPerSecond,
+      ]);
 
   /// Stores the sample rate and makes every timer's wait restart clean.
   void prepare(int sampleRate) {
