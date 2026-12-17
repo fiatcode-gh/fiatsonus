@@ -20,8 +20,15 @@ const _tolerance = 1.0;
 /// S4: largest distance of a layer solo under the full mix, in LU.
 const _floor = 22.0;
 
-/// Full-mix loudness at defaults, seed 1, 48 kHz, 10..600 s, ± 0.3.
+/// Mean full-mix loudness of seeds 1..[_mixSeeds] at defaults over
+/// 10..600 s (PLAN locked decision 10).
 const _mixLufs = -20.0;
+
+/// Allowed distance of the mean from [_mixLufs], in LU.
+const _mixTolerance = 0.2;
+
+/// Seeds 1..[_mixSeeds] make up the population the mean is taken over.
+const _mixSeeds = 10;
 
 const _defaults = 'defaults';
 const _insects0 = 'Insects 0';
@@ -129,13 +136,25 @@ void main() {
     }
   });
 
-  test('the full mix at defaults is $_mixLufs ± 0.3 LUFS over 10..600 s', () {
-    final v = renderMaster(
-      ForestSoundscape(),
-      rate: 48000,
-      seconds: 600,
-    ).lufs(10, 600);
-    print('mix @ $_defaults, 10..600 s: ${v.toStringAsFixed(2)} LUFS');
-    expect(v, _near(_mixLufs, 0.3), reason: '$v LUFS');
-  });
+  for (final rate in checkRates) {
+    test('the full mix at defaults over 10..600 s averages $_mixLufs ± '
+        '$_mixTolerance LUFS over seeds 1..$_mixSeeds at $rate Hz', () {
+      final values = [
+        for (var seed = 1; seed <= _mixSeeds; seed++)
+          renderMaster(
+            ForestSoundscape(),
+            rate: rate,
+            seconds: 600,
+            seed: seed,
+          ).lufs(10, 600),
+      ];
+      final mean = values.reduce((a, b) => a + b) / values.length;
+      print(
+        'POPULATION $rate Hz: '
+        '${values.map((v) => v.toStringAsFixed(2)).join(' ')} '
+        'mean ${mean.toStringAsFixed(3)}',
+      );
+      expect(mean, _near(_mixLufs, _mixTolerance), reason: '$mean LUFS');
+    });
+  }
 }

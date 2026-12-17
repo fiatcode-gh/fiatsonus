@@ -15,7 +15,7 @@ abstract final class ForestRecipe {
   ];
 
   /// Gain on the whole mix (tuned).
-  static const double outputTrim = 1.10;
+  static const double outputTrim = 1.05;
 
   // Air: low-passed pink noise.
 
