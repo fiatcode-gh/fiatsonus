@@ -41,6 +41,7 @@ void main() {
           case EngineStatsEvent(:final stats):
             latest = (stats: stats, atMicros: clock.elapsedMicroseconds);
           case EngineReady():
+          case EngineLevel():
         }
       });
 

@@ -39,16 +39,22 @@ void main() {
       ]);
     });
 
-    test('commands carry only String, int and double', () {
+    test('level encodes on and off', () {
+      expect(EngineCommand.level(on: true), ['level', true]);
+      expect(EngineCommand.level(on: false), ['level', false]);
+    });
+
+    test('commands carry only String, int, double and bool', () {
       final commands = [
         EngineCommand.start('a', const Duration(seconds: 1)),
         EngineCommand.stop('a', const Duration(seconds: 1)),
         EngineCommand.param('a', 'p', 1),
+        EngineCommand.level(on: true),
       ];
       for (final command in commands) {
         for (final field in command) {
           expect(
-            field is String || field is int || field is double,
+            field is String || field is int || field is double || field is bool,
             isTrue,
             reason: '$field in $command',
           );
@@ -90,6 +96,13 @@ void main() {
       expect(decoded.message, 'boom');
     });
 
+    test('level round-trips', () {
+      final event = const EngineLevel(-23.5);
+      expect(event.encode(), ['level', -23.5]);
+      final decoded = EngineEvent.decode(event.encode()) as EngineLevel;
+      expect(decoded.dbfs, -23.5);
+    });
+
     test('decode returns null for malformed messages', () {
       final malformed = <Object?>[
         null,
@@ -109,6 +122,10 @@ void main() {
         ['stats', 1, 2, 3, 4, 5, 6, 7, 8, 9.0],
         ['error'],
         ['error', 1],
+        ['level'],
+        ['level', 1],
+        ['level', '-20'],
+        ['level', -20.0, 1],
         [1, 'boom'],
       ];
       for (final raw in malformed) {

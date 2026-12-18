@@ -370,6 +370,8 @@ final class PlaybackHandler extends BaseAudioHandler {
         _finish();
       case EngineReady():
         break;
+      case EngineLevel():
+        break;
     }
   }
 
