@@ -119,13 +119,11 @@ void main() {
       expect(R.rumbleHz(1), closeTo(250, 1e-9));
     });
 
-    test('humLevel is humGain at walk 0, and everywhere at depth 0', () {
+    test('humLevel is humGain at walk 0 and swells by humWalkDepth', () {
       expect(R.humLevel(0), R.humGain);
-      if (R.humWalkDepth == 0) {
-        for (final w in [-1.0, -0.5, 0.5, 1.0]) {
-          expect(R.humLevel(w), R.humGain);
-        }
-      }
+      expect(R.humWalkDepth, greaterThan(0));
+      expect(R.humLevel(1), closeTo(R.humGain * (1 + R.humWalkDepth), _eps));
+      expect(R.humLevel(-1), closeTo(R.humGain * (1 - R.humWalkDepth), _eps));
     });
   });
 
