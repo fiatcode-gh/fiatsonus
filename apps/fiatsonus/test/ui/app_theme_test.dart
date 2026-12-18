@@ -56,7 +56,7 @@ void main() {
       'onPrimary/primary': (scheme.onPrimary, scheme.primary),
       'error/surface': (scheme.error, scheme.surface),
       'error/surfaceContainer': (scheme.error, scheme.surfaceContainer),
-      'onSurface/surfaceContainerLow (sheet title, pill label)': (
+      'onSurface/surfaceContainerLow (sheet title)': (
         scheme.onSurface,
         scheme.surfaceContainerLow,
       ),
@@ -72,13 +72,18 @@ void main() {
   });
 
   test('the non-text colour pairs reach a 3:1 contrast', () {
+    // The Play/Stop's ring, painted over its disc.
+    Color ring(double alpha) => Color.alphaBlend(
+      scheme.primary.withValues(alpha: alpha),
+      scheme.surfaceContainer,
+    );
     expectContrast({
       'primary/surface (selected marker)': (scheme.primary, scheme.surface),
       'primary/surfaceContainerHigh (selected marker on a tile)': (
         scheme.primary,
         scheme.surfaceContainerHigh,
       ),
-      'outline/surface (inactive track, pill border, unselected dot)': (
+      'outline/surface (inactive track, unselected dot)': (
         scheme.outline,
         scheme.surface,
       ),
@@ -95,10 +100,21 @@ void main() {
         scheme.surfaceContainerLow,
       ),
       'primary/surface (selected dot)': (scheme.primary, scheme.surface),
-      'primary/surfaceContainerHigh (Stop icon)': (
+      'primary/surfaceContainer (Play/Stop icon)': (
         scheme.primary,
-        scheme.surfaceContainerHigh,
+        scheme.surfaceContainer,
       ),
+      'onSurfaceVariant/surface (control icon)': (
+        scheme.onSurfaceVariant,
+        scheme.surface,
+      ),
+      for (final alpha in [
+        AppPlay.ringIdleAlpha,
+        AppPlay.ringPlayingAlpha,
+      ]) ...{
+        'ring $alpha/disc': (ring(alpha), scheme.surfaceContainer),
+        'ring $alpha/page': (ring(alpha), scheme.surface),
+      },
     }, 3.0);
   });
 

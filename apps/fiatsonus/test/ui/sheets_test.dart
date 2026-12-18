@@ -54,35 +54,85 @@ Future<void> _chooseTimer(
   await tester.pump(const Duration(milliseconds: 400));
 }
 
+/// Text [text] inside the control keyed [id].
+Finder _inControl(String id, String text) =>
+    find.descendant(of: _key(id), matching: find.text(text));
+
+/// The colour of the text [text] inside the control keyed [id].
+Color? _textColor(WidgetTester tester, String id, String text) =>
+    tester.widget<Text>(_inControl(id, text)).style?.color;
+
+/// The icon inside the control keyed [id].
+Icon _controlIcon(WidgetTester tester, String id) => tester.widget<Icon>(
+  find.descendant(of: _key(id), matching: find.byType(Icon)),
+);
+
+/// Expects the control identified [id] to be one button node labelled
+/// [spoken]: the identifier sits on a container (Android's resource-id) and
+/// the button is its only child node.
+void _expectControlNode(WidgetTester tester, String id, String spoken) {
+  final container = tester.getSemantics(find.bySemanticsIdentifier(id));
+  expect(container.identifier, id);
+  final children = <SemanticsNode>[];
+  container.visitChildren((child) {
+    children.add(child);
+    return true;
+  });
+  expect(
+    children.single,
+    isSemantics(label: spoken, isButton: true, hasTapAction: true),
+  );
+}
+
 void main() {
-  group('pills', () {
-    testWidgets('the timer pill names the choice', (tester) async {
+  group('controls', () {
+    testWidgets('the timer control shows the choice; amber marks a set timer', (
+      tester,
+    ) async {
       final semantics = tester.ensureSemantics();
       final app = AppHarness();
       await app.pump(tester);
+      final scheme = Theme.of(tester.element(_key('openTimer'))).colorScheme;
 
-      void expectPill(String text, String spoken) {
-        expect(find.text(text), findsOneWidget);
-        // The identifier sits on a container (Android's resource-id); the
-        // button is its only child node.
-        final container = tester.getSemantics(
-          find.bySemanticsIdentifier('openTimer'),
-        );
-        expect(container.identifier, 'openTimer');
-        final children = <SemanticsNode>[];
-        container.visitChildren((child) {
-          children.add(child);
-          return true;
-        });
-        expect(
-          children.single,
-          isSemantics(label: spoken, isButton: true, hasTapAction: true),
-        );
-      }
+      expect(find.byType(OutlinedButton), findsNothing);
+      final off = _controlIcon(tester, 'openTimer');
+      expect(off.icon, Icons.timer_outlined);
+      expect(off.color, scheme.onSurfaceVariant);
+      expect(_inControl('openTimer', 'Sleep timer'), findsOneWidget);
+      expect(_textColor(tester, 'openTimer', 'Off'), scheme.onSurface);
+      _expectControlNode(tester, 'openTimer', 'Sleep timer, Off');
 
-      expectPill('Sleep timer · Off', 'Sleep timer, Off');
       await _chooseTimer(tester, app, 30);
-      expectPill('Sleep timer · 30 min', 'Sleep timer, 30 minutes');
+      expect(_textColor(tester, 'openTimer', '30 min'), scheme.primary);
+      expect(_controlIcon(tester, 'openTimer').color, scheme.primary);
+      _expectControlNode(tester, 'openTimer', 'Sleep timer, 30 minutes');
+      semantics.dispose();
+    });
+
+    testWidgets('the adjust control says whether the sound is at its '
+        'defaults', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = AppHarness(
+        stored: '{"v":1,"soundscape":"ocean","timerMinutes":0,"params":{}}',
+      );
+      await app.pump(tester);
+      final scheme = Theme.of(tester.element(_key('openAdjust'))).colorScheme;
+
+      expect(_textColor(tester, 'openAdjust', 'Default'), scheme.onSurface);
+      final icon = _controlIcon(tester, 'openAdjust');
+      expect(icon.icon, Icons.tune);
+      expect(icon.color, scheme.onSurfaceVariant);
+      _expectControlNode(tester, 'openAdjust', 'Adjust sound, Default');
+
+      app.settings.setParam('depth', 0.5);
+      await tester.pump();
+      expect(_textColor(tester, 'openAdjust', 'Custom'), scheme.onSurface);
+      _expectControlNode(tester, 'openAdjust', 'Adjust sound, Custom');
+
+      app.settings.resetParams();
+      await tester.pump();
+      expect(_inControl('openAdjust', 'Default'), findsOneWidget);
+      _expectControlNode(tester, 'openAdjust', 'Adjust sound, Default');
       semantics.dispose();
     });
 
@@ -111,7 +161,8 @@ void main() {
 
       expect(_key('timer-30'), findsNothing);
       expect(app.store.writes, hasLength(1));
-      expect(_text(tester, 'timerEnd'), 'Starts with playback');
+      expect(_key('timerEnd'), findsNothing);
+      expect(_inControl('openTimer', '30 min'), findsOneWidget);
     });
 
     testWidgets('the timer sheet holds the eight choices in two rows of '
@@ -202,7 +253,8 @@ void main() {
       await app.pump(tester);
 
       await _chooseTimer(tester, app, 30);
-      expect(_text(tester, 'timerEnd'), 'Starts with playback');
+      expect(_key('timerEnd'), findsNothing);
+      expect(_inControl('openTimer', '30 min'), findsOneWidget);
       expect(app.store.writes, hasLength(1));
       await app.openTimer(tester);
       expect(_tile(tester, 'timer-30').selected, isTrue);
@@ -477,7 +529,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(app.rig.engine.ops, isEmpty);
-    expect(_text(tester, 'status'), 'Ready');
+    expect(_key('status'), findsNothing);
     expect(
       tester
           .widget<Semantics>(
@@ -494,7 +546,7 @@ void main() {
           .selected,
       isTrue,
     );
-    expect(_text(tester, 'timerEnd'), 'Starts with playback');
+    expect(_inControl('openTimer', '30 min'), findsOneWidget);
     await app.openAdjust(tester);
     expect(_slider(tester, 'depth').value, 0.9);
   });

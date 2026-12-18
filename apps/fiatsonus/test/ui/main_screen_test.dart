@@ -4,6 +4,7 @@ import 'package:fiatsonus/src/playback/soundscape_names.dart';
 import 'package:fiatsonus/src/ui/app_theme.dart';
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app_harness.dart';
@@ -54,6 +55,34 @@ Future<void> _pumpPage(WidgetTester tester) async {
   await tester.pump(AppMotion.page + const Duration(milliseconds: 50));
   await tester.pump();
 }
+
+/// The only child node of the semantics container identified [identifier].
+SemanticsNode _onlyChild(WidgetTester tester, String identifier) {
+  final container = tester.getSemantics(find.bySemanticsIdentifier(identifier));
+  expect(container.identifier, identifier);
+  final children = <SemanticsNode>[];
+  container.visitChildren((child) {
+    children.add(child);
+    return true;
+  });
+  return children.single;
+}
+
+/// The round Play/Stop's style, resolved for its resting state.
+({Color? fill, Color? icon, BorderSide? side, OutlinedBorder? shape})
+_playStyle(WidgetTester tester) {
+  final style = tester.widget<FilledButton>(_key('playStop')).style!;
+  return (
+    fill: style.backgroundColor!.resolve({}),
+    icon: style.foregroundColor!.resolve({}),
+    side: style.side!.resolve({}),
+    shape: style.shape!.resolve({}),
+  );
+}
+
+/// The icon the round Play/Stop shows.
+Finder get _playIcon =>
+    find.descendant(of: _key('playStop'), matching: find.byType(Icon));
 
 /// The engine calls made since [from].
 List<EngineCall> _callsSince(AppHarness app, int from) =>
@@ -401,20 +430,84 @@ void main() {
     });
   });
 
-  testWidgets('status line and Play/Stop follow the phase', (tester) async {
+  testWidgets('the round Play/Stop is a ringed dark disc in both states', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     final app = AppHarness();
     await app.pump(tester);
-    expect(_text(tester, 'status'), 'Ready');
-    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    final scheme = Theme.of(tester.element(_key('playStop'))).colorScheme;
+
+    expect(tester.getSize(_key('playStop')), const Size.square(88));
+    final idle = _playStyle(tester);
+    expect(idle.fill, scheme.surfaceContainer);
+    expect(idle.icon, scheme.primary);
+    expect(idle.side!.width, 1.5);
+    expect(idle.side!.color, scheme.primary.withValues(alpha: 0.6));
+    expect(idle.shape, isA<CircleBorder>());
+    expect(tester.widget<Icon>(_playIcon).icon, Icons.play_arrow_rounded);
+    expect(tester.getSize(_playIcon), const Size.square(40));
+    expect(
+      _onlyChild(tester, 'playStop'),
+      isSemantics(label: 'Play', isButton: true, hasTapAction: true),
+    );
+
+    await app.play(tester);
+    final playing = _playStyle(tester);
+    expect(playing.fill, scheme.surfaceContainer);
+    expect(playing.icon, scheme.primary);
+    expect(playing.side!.width, 1.5);
+    expect(playing.side!.color, scheme.primary.withValues(alpha: 0.9));
+    expect(tester.widget<Icon>(_playIcon).icon, Icons.stop_rounded);
+    expect(
+      _onlyChild(tester, 'playStop'),
+      isSemantics(label: 'Stop', isButton: true, hasTapAction: true),
+    );
+    expect(find.bySemanticsLabel('Play'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('the status line is hidden while idle and nothing moves when '
+      'playback starts', (tester) async {
+    final app = AppHarness();
+    await app.pump(tester);
+    app.settings.setSleepTimer(const Duration(minutes: 30));
+    await tester.pump();
+
+    expect(_key('status'), findsNothing);
+    expect(_key('timerEnd'), findsNothing);
+    expect(find.text('Ready'), findsNothing);
+    expect(find.text('Starts with playback'), findsNothing);
+    final playTop = tester.getRect(_key('playStop')).top;
+    final timerTop = tester.getRect(_key('openTimer')).top;
 
     await app.play(tester);
     expect(_text(tester, 'status'), 'Playing');
-    expect(find.bySemanticsLabel('Stop'), findsOneWidget);
-    expect(find.bySemanticsLabel('Play'), findsNothing);
+    expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
+    expect(tester.getRect(_key('playStop')).top, playTop);
+    expect(tester.getRect(_key('openTimer')).top, timerTop);
+
+    await tester.tap(_key('playStop'));
+    await tester.pump();
+    expect(_text(tester, 'status'), 'Fading out');
+    app.rig.engine.push(const EngineStateChanged(playing: false));
+    await tester.pump();
+    expect(_key('status'), findsNothing);
+    expect(tester.getRect(_key('playStop')).top, playTop);
+    expect(tester.getRect(_key('openTimer')).top, timerTop);
+  });
+
+  testWidgets('an error shows while idle', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = AppHarness();
+    await app.pump(tester);
+    await app.play(tester);
 
     app.rig.engine.push(const EngineError('sink failed'));
     await tester.pump();
+
+    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    expect(_key('status'), findsNothing);
     expect(_text(tester, 'statusError'), 'sink failed');
     semantics.dispose();
   });
@@ -434,7 +527,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(_key('stats'), findsNothing);
-    expect(_key('status'), findsOneWidget);
+    expect(_key('openTimer'), findsOneWidget);
   });
 
   testWidgets('the main screen fits 393 × 780 for every soundscape', (
@@ -446,7 +539,10 @@ void main() {
     await app.pump(tester);
     app.settings.setSleepTimer(const Duration(minutes: 90));
     await app.play(tester);
-    expect(find.text('Sleep timer · 90 min'), findsOneWidget);
+    expect(
+      find.descendant(of: _key('openTimer'), matching: find.text('90 min')),
+      findsOneWidget,
+    );
 
     final playTops = <double>{};
     for (final id in soundscapeIds) {

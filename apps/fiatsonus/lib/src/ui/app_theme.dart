@@ -149,16 +149,6 @@ ThemeData buildAppTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(textStyle: textTheme.labelLarge),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, AppSize.pillHeight),
-        shape: const StadiumBorder(),
-        side: BorderSide(color: scheme.outline),
-        foregroundColor: scheme.onSurface,
-        textStyle: textTheme.labelLarge,
-        padding: const EdgeInsets.symmetric(horizontal: AppSize.pillPadding),
-      ),
-    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       modalBackgroundColor: scheme.surfaceContainerLow,
@@ -196,8 +186,11 @@ abstract final class AppSize {
   static const double playButton = 64;
 
   /// The diameter of the main screen's round Play/Stop and its icon size.
-  static const double playRound = 96;
-  static const double playIcon = 44;
+  static const double playRound = 88;
+  static const double playIcon = 40;
+
+  /// The width of the round Play/Stop's ring.
+  static const double playRing = 1.5;
 
   /// A page dot's tap target, its diameter and the selected dot's width.
   static const double dotTarget = 48;
@@ -237,9 +230,14 @@ abstract final class AppSize {
   /// The top corner radius of a bottom sheet.
   static const double sheetRadius = 28;
 
-  /// The minimum height and the side padding of a pill.
-  static const double pillHeight = 48;
-  static const double pillPadding = 20;
+  /// The minimum height of a main-screen control.
+  static const double controlHeight = 48;
+
+  /// The icon size of a main-screen control.
+  static const double controlIcon = 20;
+
+  /// The corner radius of a control's pressed and focus highlight.
+  static const double controlRadius = 12;
 
   /// The most lines the status error takes before it ellipsizes.
   static const int statusErrorLines = 3;
@@ -275,6 +273,16 @@ abstract final class AppWave {
   /// The time constant of the loudness that sets the swell and the flow
   /// speed.
   static const Duration smoothing = Duration(milliseconds: 1200);
+}
+
+/// The main screen's round Play/Stop: a dark disc whose amber ring is a
+/// little brighter while playing.
+abstract final class AppPlay {
+  /// The ring's alpha over the disc while idle or stopping.
+  static const double ringIdleAlpha = 0.6;
+
+  /// The ring's alpha while playing or interrupted.
+  static const double ringPlayingAlpha = 0.9;
 }
 
 /// Motion durations, and the switch that turns them off.

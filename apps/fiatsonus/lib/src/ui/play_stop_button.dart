@@ -12,7 +12,7 @@ final class PlayStopButton extends StatelessWidget {
 
   final PlaybackHandler handler;
 
-  /// A 96 dp round button whose icon carries the label (true), or the
+  /// An 88 dp ringed disc whose icon carries the label (true), or the
   /// full-width stadium with a `Text` label (false).
   final bool round;
 
@@ -37,10 +37,16 @@ final class PlayStopButton extends StatelessWidget {
                   shape: const CircleBorder(),
                   padding: EdgeInsets.zero,
                   iconSize: AppSize.playIcon,
-                  backgroundColor: on
-                      ? scheme.surfaceContainerHigh
-                      : scheme.primary,
-                  foregroundColor: on ? scheme.primary : scheme.onPrimary,
+                  backgroundColor: scheme.surfaceContainer,
+                  foregroundColor: scheme.primary,
+                  side: BorderSide(
+                    color: scheme.primary.withValues(
+                      alpha: on
+                          ? AppPlay.ringPlayingAlpha
+                          : AppPlay.ringIdleAlpha,
+                    ),
+                    width: AppSize.playRing,
+                  ),
                 ),
                 onPressed: handler.toggle,
                 child: Icon(icon, semanticLabel: label),
