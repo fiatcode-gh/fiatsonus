@@ -1,6 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:fiatsonus_engine/fiatsonus_engine.dart' show Master;
 import 'package:fiatsonus_engine/offline.dart';
+import 'package:fiatsonus_engine/src/soundscapes/city/city_recipe.dart';
+import 'package:fiatsonus_engine/src/soundscapes/city/city_soundscape.dart';
 import 'package:test/test.dart';
 
 const List<String> _waterfallFiles = [
@@ -422,6 +426,44 @@ void main() {
       expect(mentioned, isNotEmpty);
       for (final n in mentioned) {
         expect(names, contains(n));
+      }
+    });
+
+    test('every file cited for the single-car line starts a car that can '
+        'finish', () {
+      final line = lines.singleWhere(
+        (l) => l.startsWith('  [ ] A single car pass-by'),
+      );
+      final cited = RegExp(r'\d\d-[a-z0-9-]+\.wav')
+          .allMatches(line)
+          .map((m) => m.group(0)!)
+          .toList();
+      expect(cited, isNotEmpty);
+      final buffer = Int16List(2048);
+      for (final name in cited) {
+        final job = items.singleWhere((i) => i.fileName == name).job;
+        expect(job.sweepParam, isNull, reason: name);
+        final city = CitySoundscape();
+        final master = Master(sampleRate: job.sampleRate, seed: job.seed)
+          ..add(city);
+        job.params.forEach(
+          (key, value) => master.setParam(city.id, key, value),
+        );
+        master.start(city.id);
+        final frames =
+            ((job.seconds -
+                        3 -
+                        CityRecipe.passMaxSeconds[CityVehicleType.car.index]) *
+                    job.sampleRate)
+                .toInt();
+        for (var done = 0; done < frames; done += 1024) {
+          master.render(buffer, 1024);
+        }
+        expect(
+          city.vehiclesStartedOf(CityVehicleType.car),
+          greaterThan(0),
+          reason: name,
+        );
       }
     });
   });

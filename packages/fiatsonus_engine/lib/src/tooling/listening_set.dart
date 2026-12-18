@@ -129,7 +129,7 @@ const Map<String, List<(String, String)>> _signOff = {
     (
       'A single car pass-by has a clear approach, peak and fade, with a pitch '
           'drop.',
-      '01-defaults.wav, 02-traffic-0.wav',
+      '01-defaults.wav, 11-defaults-long.wav',
     ),
     (
       'No two consecutive pass-bys sound the same, and a 10-minute file never '
