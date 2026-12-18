@@ -207,4 +207,41 @@ abstract final class AppSize {
 
   /// The most lines the status error takes before it ellipsizes.
   static const int statusErrorLines = 3;
+
+  /// The height of the hero's seed wave.
+  static const double waveHeight = 112;
+}
+
+/// The seed wave's look and its response to the output level.
+abstract final class AppWave {
+  /// The wave's colour alpha while idle (full colour while playing).
+  static const double idleAlpha = 0.4;
+
+  /// The output level, in dBFS, at and below which the wave is flattest.
+  static const double quietDbfs = -36.0;
+
+  /// The output level, in dBFS, at and above which the wave swells fully.
+  static const double loudDbfs = -16.0;
+
+  /// The swell scale, as a fraction of the full construction, at [quietDbfs].
+  static const double quietScale = 0.3;
+
+  /// The swell scale of the rest (idle) shape.
+  static const double restScale = 0.7;
+
+  /// The level smoothing's time constant at the seed.
+  static const Duration smoothing = Duration(milliseconds: 1500);
+
+  /// What each half-wave further from the seed adds to [smoothing].
+  static const Duration smoothingStep = Duration(milliseconds: 100);
+}
+
+/// Motion durations, and the switch that turns them off.
+abstract final class AppMotion {
+  /// The seed wave's blend between its idle and playing looks.
+  static const Duration settle = Duration(milliseconds: 600);
+
+  /// [duration], or zero when the platform asks for reduced motion.
+  static Duration of(BuildContext context, Duration duration) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
 }
