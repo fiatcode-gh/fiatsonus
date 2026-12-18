@@ -7,7 +7,8 @@
 # the chip is off screen or clipped at the screen edge, the row is swiped
 # toward it first (ui_row_reveal in common.sh) and the screen dumped again.
 # Usage: tool/device/ui_tap.sh [--x <fraction>] <label> [package]
-# Exits 2 when no such node is on screen after five dumps.
+# Exits 2 when no such node is on screen after three dumps (five for a
+# soundscape-* chip).
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -48,7 +49,9 @@ swipe_row() {
 }
 
 unknown_swipes=0
-for attempt in 1 2 3 4 5; do
+attempts=3
+if [ -n "$width" ]; then attempts=5; fi
+for ((attempt = 1; attempt <= attempts; attempt++)); do
   xml=$(a shell 'uiautomator dump /sdcard/fiatsonus_ui.xml >/dev/null 2>&1 && cat /sdcard/fiatsonus_ui.xml' | tr -d '\r' || true)
   if [ -n "$width" ]; then
     read -r reveal y <<<"$(ui_row_reveal "$label" "$width" <<<"$xml")"
@@ -76,7 +79,7 @@ for attempt in 1 2 3 4 5; do
     say "tapped '$label' at $x,$y"
     exit 0
   fi
-  if [ "$attempt" -lt 5 ]; then sleep 1; fi
+  if [ "$attempt" -lt "$attempts" ]; then sleep 1; fi
 done
 echo "ui_tap.sh: no node labelled '$label'${package:+ in $package}" >&2
 exit 2
