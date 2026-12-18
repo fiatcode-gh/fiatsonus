@@ -28,11 +28,84 @@ keyguard_showing() {
   grep -q 'isKeyguardShowing=true' <<<"$dump"
 }
 
+# Seconds wake_unlock waits for someone to unlock a phone whose keyguard
+# needs a PIN.
+UNLOCK_WAIT_S=${FIATSONUS_UNLOCK_WAIT_S:-180}
+
 wake_unlock() {
+  local waited=0
   a shell input keyevent KEYCODE_WAKEUP
   a shell wm dismiss-keyguard
   sleep 1
-  if keyguard_showing; then die "unlock the phone"; fi
+  keyguard_showing || return 0
+  echo "UNLOCK THE PHONE NOW: waiting up to $UNLOCK_WAIT_S s"
+  while [ "$waited" -lt "$UNLOCK_WAIT_S" ]; do
+    sleep 2
+    waited=$((waited + 2))
+    a shell input keyevent KEYCODE_WAKEUP
+    keyguard_showing || return 0
+  done
+  die "unlock the phone"
+}
+
+# ui_node_bounds <label> [package]: reads a uiautomator dump on stdin and
+# prints the bounds of the first node whose text, content-desc or resource-id
+# is <label> (and whose package is [package], when given); nothing if none.
+# Flutter's Semantics identifier reaches Android as the resource-id.
+ui_node_bounds() {
+  grep -o '<node [^>]*>' | awk -v label="$1" -v pkg="${2:-}" '
+    function attr(name) {
+      if (match($0, " " name "=\"[^\"]*\"")) {
+        return substr($0, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
+      }
+      return ""
+    }
+    (attr("text") == label || attr("content-desc") == label || attr("resource-id") == label) &&
+      (pkg == "" || attr("package") == pkg) { print attr("bounds"); exit }' || true
+}
+
+# The narrowest picker chip, in px, that ui_tap.sh taps without scrolling the
+# row first: a chip at the row's edge shows only its visible part.
+UI_MIN_CHIP_PX=96
+
+# ui_row_reveal <label> <screen width px>: reads a uiautomator dump on stdin
+# and says how to bring the picker chip <label> on screen. Prints `none` when
+# the chip is at least UI_MIN_CHIP_PX wide; `end <y>` when it is narrower and
+# right of the screen centre (swipe the row toward its end); `start <y>` when
+# narrower and left of it; `unknown <y>` when it is absent but other
+# soundscape-* chips are there; `norow` when no soundscape-* node is. <y> is
+# the vertical centre of the first soundscape-* node.
+ui_row_reveal() {
+  grep -o '<node [^>]*>' | awk -v label="$1" -v width="$2" -v min="$UI_MIN_CHIP_PX" '
+    function attr(name) {
+      if (match($0, " " name "=\"[^\"]*\"")) {
+        return substr($0, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
+      }
+      return ""
+    }
+    # Sets b[1..4] to x1 y1 x2 y2 of the node.
+    function bounds(   s) {
+      s = attr("bounds")
+      gsub(/[^0-9]+/, " ", s)
+      split(substr(s, 2), b, " ")
+    }
+    index(attr("resource-id"), "soundscape-") == 1 && row == "" {
+      bounds()
+      row = int((b[2] + b[4]) / 2)
+    }
+    !found && (attr("text") == label || attr("content-desc") == label || attr("resource-id") == label) {
+      bounds()
+      found = 1
+      x1 = b[1]; x2 = b[3]
+    }
+    END {
+      if (found) {
+        if (x2 - x1 >= min) print "none"
+        else if ((x1 + x2) / 2 > width / 2) print "end " row
+        else print "start " row
+      } else if (row != "") print "unknown " row
+      else print "norow"
+    }' || true
 }
 
 # Device wall clock in seconds with a fraction, the format of `logcat -v epoch`.
@@ -144,6 +217,7 @@ soundscape_title() {
     ocean) echo Ocean ;;
     stream) echo Stream ;;
     forest) echo Forest ;;
+    city) echo City ;;
     *) die "no title for soundscape $1" ;;
   esac
 }
