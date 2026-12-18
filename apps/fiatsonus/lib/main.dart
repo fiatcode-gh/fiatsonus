@@ -13,9 +13,11 @@ import 'src/settings/settings_controller.dart';
 import 'src/settings/settings_store.dart';
 import 'src/sink/engine_entry.dart';
 import 'src/ui/app.dart';
+import 'src/ui/font_licenses.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   final catalog = {
     for (final id in soundscapeIds) id: createSoundscape(id)!.params,
   };

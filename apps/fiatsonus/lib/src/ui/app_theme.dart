@@ -1,24 +1,126 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The app's only theme: dark Material 3 from one seed colour. Colours,
-/// text styles, spacing and sizes live here and nowhere else in `ui/`.
+/// The app's only theme: night and amber, set in Inter. Colours, text
+/// styles, spacing and sizes live here and nowhere else in `ui/`.
 ThemeData buildAppTheme() {
+  const scheme = ColorScheme(
+    brightness: Brightness.dark,
+    primary: Color(0xFFF2B36B),
+    onPrimary: Color(0xFF14161C),
+    primaryContainer: Color(0xFF3A2D1C),
+    onPrimaryContainer: Color(0xFFFAD9B0),
+    secondary: Color(0xFFA7ABB6),
+    onSecondary: Color(0xFF14161C),
+    secondaryContainer: Color(0xFF2B2F3B),
+    onSecondaryContainer: Color(0xFFF6F3EE),
+    tertiary: Color(0xFFA7ABB6),
+    onTertiary: Color(0xFF14161C),
+    tertiaryContainer: Color(0xFF2B2F3B),
+    onTertiaryContainer: Color(0xFFF6F3EE),
+    error: Color(0xFFFFB4A9),
+    onError: Color(0xFF14161C),
+    errorContainer: Color(0xFF5C1A14),
+    onErrorContainer: Color(0xFFFFDAD5),
+    surface: Color(0xFF14161C),
+    surfaceDim: Color(0xFF14161C),
+    surfaceBright: Color(0xFF33374A),
+    surfaceContainerLowest: Color(0xFF0F1115),
+    surfaceContainerLow: Color(0xFF181A21),
+    surfaceContainer: Color(0xFF1C1F27),
+    surfaceContainerHigh: Color(0xFF232631),
+    surfaceContainerHighest: Color(0xFF2B2F3B),
+    onSurface: Color(0xFFF6F3EE),
+    onSurfaceVariant: Color(0xFFA7ABB6),
+    outline: Color(0xFF6B7080),
+    outlineVariant: Color(0xFF2E323D),
+    shadow: Color(0xFF000000),
+    scrim: Color(0xFF000000),
+    inverseSurface: Color(0xFFF6F3EE),
+    onInverseSurface: Color(0xFF14161C),
+    inversePrimary: Color(0xFF8A5A1E),
+    surfaceTint: Color(0x00000000),
+  );
   final base = ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2F6F7E),
-      brightness: Brightness.dark,
-    ),
+    colorScheme: scheme,
+    fontFamily: 'Inter',
     materialTapTargetSize: MaterialTapTargetSize.padded,
+    splashFactory: InkRipple.splashFactory,
+    scaffoldBackgroundColor: scheme.surface,
+  );
+  final type = base.textTheme;
+  final textTheme = type.copyWith(
+    titleLarge: type.titleLarge!.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      height: 28 / 20,
+      letterSpacing: -0.2,
+    ),
+    titleMedium: type.titleMedium!.copyWith(
+      fontSize: 17,
+      fontWeight: FontWeight.w600,
+      height: 24 / 17,
+      letterSpacing: 0,
+    ),
+    titleSmall: type.titleSmall!.copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
+      height: 20 / 15,
+      letterSpacing: 0,
+    ),
+    labelLarge: type.labelLarge!.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      height: 20 / 14,
+      letterSpacing: 0.1,
+    ),
+    labelMedium: type.labelMedium!.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      height: 16 / 12,
+      letterSpacing: 0.6,
+    ),
+    bodyMedium: type.bodyMedium!.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w400,
+      height: 20 / 14,
+      letterSpacing: 0,
+    ),
   );
   return base.copyWith(
-    sliderTheme: const SliderThemeData(
+    textTheme: textTheme,
+    appBarTheme: AppBarThemeData(
+      backgroundColor: scheme.surface,
+      foregroundColor: scheme.onSurface,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      centerTitle: false,
+      titleSpacing: AppSpace.m,
+      toolbarHeight: AppSize.appBar,
+      titleTextStyle: textTheme.titleLarge,
+    ),
+    sliderTheme: SliderThemeData(
       showValueIndicator: ShowValueIndicator.never,
+      trackHeight: 4,
+      activeTrackColor: scheme.primary,
+      thumbColor: scheme.primary,
+      inactiveTrackColor: scheme.outline,
+      overlayColor: scheme.primary.withValues(alpha: 0.12),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+      trackShape: const RoundedRectSliderTrackShape(),
+      tickMarkShape: SliderTickMarkShape.noTickMark,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(AppSize.playButton),
-        textStyle: base.textTheme.titleLarge,
+        shape: const StadiumBorder(),
+        textStyle: textTheme.titleMedium,
+        iconSize: 24,
       ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(textStyle: textTheme.labelLarge),
     ),
   );
 }
@@ -27,13 +129,17 @@ ThemeData buildAppTheme() {
 abstract final class AppSpace {
   static const double xs = 4;
   static const double s = 8;
+  static const double sm = 12;
   static const double m = 16;
 }
 
 /// Component sizes, in dp.
 abstract final class AppSize {
+  /// The height of an app bar.
+  static const double appBar = 56;
+
   /// The height of the pinned Play/Stop button.
-  static const double playButton = 72;
+  static const double playButton = 64;
 
   /// The width of a slider's label column.
   static const double paramLabel = 88;
