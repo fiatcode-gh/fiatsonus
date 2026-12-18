@@ -22,12 +22,12 @@ abstract final class CityRecipe {
   /// Gain on the whole mix (tuned).
   static const double outputTrim = 1.84;
 
-  // Rumble: band-passed noise whose centre a slow walk moves.
+  // Rumble: low-passed brown noise whose cutoff a slow walk moves.
 
   /// Rumble level at defaults with the walk at 0 (tuned).
   static const double rumbleGain = 0.0714;
 
-  /// Band centre at walk −1 and +1, in Hz, and the band's Q.
+  /// Low-pass cutoff at walk −1 and +1, in Hz, and the filter's Q.
   static const double rumbleLowHz = 80;
   static const double rumbleHighHz = 250;
   static const double rumbleQ = 0.7071;
@@ -38,15 +38,15 @@ abstract final class CityRecipe {
   static const double rumbleWalkMinHz = 0.01;
   static const double rumbleWalkMaxHz = 0.05;
 
-  // Hum: the city's steady band-passed glow.
+  // Hum: the city's band-passed glow, swelling and fading on a slow walk.
 
   /// Hum level (tuned), band centre in Hz and Q.
   static const double humGain = 0.176;
   static const double humHz = 400;
   static const double humQ = 0.7;
 
-  /// How far the walk moves the hum level (ladder H), and the walk's rate
-  /// range in Hz.
+  /// How far the walk moves the hum level (`1 + depth × walk`; picked by
+  /// ear), and the walk's rate range in Hz.
   static const double humWalkDepth = 0.3;
   static const double humWalkMinHz = 0.02;
   static const double humWalkMaxHz = 0.1;
@@ -54,8 +54,8 @@ abstract final class CityRecipe {
   // Events: one timeline of pass-bys for every road and type.
 
   /// Mean gap in seconds at Traffic 0 and 1, at Time 0.5.
-  static const double eventMinSeconds = 30;
-  static const double eventMaxSeconds = 2;
+  static const double eventGapAtTraffic0Seconds = 30;
+  static const double eventGapAtTraffic1Seconds = 2;
 
   /// The scheduler's base gap in seconds (√60), and its gap range as shares
   /// of the base.
@@ -63,7 +63,7 @@ abstract final class CityRecipe {
   static const double eventGapMin = 0.5;
   static const double eventGapMax = 1.5;
 
-  /// Vehicle slots, and voices of the tire-hiss pool.
+  /// Vehicle slots, and voices of the air-brake hiss pool.
   static const int vehicleSlots = 16;
   static const int hissVoices = 4;
 
@@ -90,7 +90,7 @@ abstract final class CityRecipe {
   static const double tireLowHz = 548;
   static const double tireOctaves = 1.0;
 
-  /// Tire band Q range (ladder T).
+  /// Tire band Q range (picked by ear).
   static const double tireMinQ = 0.46;
   static const double tireMaxQ = 0.70;
 
@@ -104,8 +104,8 @@ abstract final class CityRecipe {
   static const double engineLowPassMaxHz = 900;
   static const double engineQ = 0.7071;
 
-  /// Detune of the second oscillator, and the wobble's depth and rate range
-  /// in Hz.
+  /// Largest detune of each oscillator (± this share of its pitch), and the
+  /// wobble's depth and rate range in Hz.
   static const double engineDetune = 0.01;
   static const double engineWobbleDepth = 0.01;
   static const double engineWobbleMinHz = 0.5;
@@ -133,15 +133,17 @@ abstract final class CityRecipe {
   /// Pan range (±).
   static const double panWidth = 0.9;
 
-  // Tire hiss: a short burst during some pass-bys.
+  // Air-brake hiss: a short burst of high-passed white noise on some bus
+  // pass-bys.
 
-  /// Chance per pass-by, and the range of its place as a share of the pass.
+  /// Chance per bus pass-by, and the range of its place as a share of the
+  /// pass.
   static const double hissChance = 0.5;
   static const double hissMinAt = 0.3;
   static const double hissMaxAt = 0.7;
 
-  /// Hiss length range and attack in seconds, band centre in Hz, Q and
-  /// level.
+  /// Hiss length range and attack in seconds, high-pass cutoff in Hz, Q and
+  /// gain.
   static const double hissMinSeconds = 0.5;
   static const double hissMaxSeconds = 1.5;
   static const double hissAttackSeconds = 0.05;
@@ -167,7 +169,8 @@ abstract final class CityRecipe {
   /// Mean gap between pass-bys in seconds at Time 0.5: 30 s at Traffic 0,
   /// 2 s at Traffic 1.
   static double eventSeconds(double traffic) =>
-      eventMinSeconds * powD(eventMaxSeconds / eventMinSeconds, traffic);
+      eventGapAtTraffic0Seconds *
+      powD(eventGapAtTraffic1Seconds / eventGapAtTraffic0Seconds, traffic);
 
   /// Events per unit time relative to Time 0.5: ×1.5 at Time 0, ×0.5 at 1.
   static double timeRate(double time) => 1.5 - time;
@@ -197,7 +200,7 @@ abstract final class CityRecipe {
       (1.25 - 0.5 * time) *
       (1 + rumbleWalkDepth * walk);
 
-  /// Rumble band centre in Hz for [walk] in −1..1.
+  /// Rumble low-pass cutoff in Hz for [walk] in −1..1.
   static double rumbleHz(double walk) =>
       rumbleLowHz * powD(rumbleHighHz / rumbleLowHz, (1 + walk) / 2);
 

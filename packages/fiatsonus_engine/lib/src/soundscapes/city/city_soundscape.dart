@@ -20,9 +20,9 @@ import 'city_vehicle.dart';
 /// The sound layers of the city.
 enum CityLayer { rumble, hum, tires, engines, hiss }
 
-/// A city at night heard from a window: a low rumble and a steady hum under
-/// cars, motorbikes and buses passing on two or three fixed roads, some
-/// buses with an air-brake hiss, behind one distance low-pass and one
+/// A city at night heard from a window: a low rumble and a slowly swelling
+/// hum under cars, motorbikes and buses passing on two or three fixed roads,
+/// some buses with an air-brake hiss, behind one distance low-pass and one
 /// reverb. Every recipe number lives in [CityRecipe].
 final class CitySoundscape implements Soundscape {
   static const int _trafficIndex = 0;
