@@ -310,7 +310,18 @@ final class CitySoundscape implements Soundscape {
     }
 
     _spawnHiss(frames);
-    _pool.render(mixL, mixR, frames);
+    // The hiss gain sits on the pool's bus, not in the voice level, which
+    // the pool clamps at 4.0. With no active voice nothing is pending (a
+    // stolen voice's fade-out belongs to the voice that took its place), so
+    // the step is skipped.
+    if (_pool.activeCount > 0) {
+      clearBlock(tempL, frames);
+      clearBlock(tempR, frames);
+      _pool.render(tempL, tempR, frames);
+      const hiss = CityRecipe.hissGain;
+      addRamp(tempL, mixL, frames, hiss, hiss);
+      addRamp(tempR, mixR, frames, hiss, hiss);
+    }
 
     _distanceLp.processStereo(mixL, mixR, frames);
     final wetL = _wetL;
@@ -462,7 +473,7 @@ final class CitySoundscape implements Soundscape {
         CityRecipe.hissMaxSeconds,
         hissSecondsR,
       );
-      _hissLevel[slot] = base * CityRecipe.hissGain;
+      _hissLevel[slot] = base;
       _hissPos[slot] = hissPos;
       _hissPan[slot] = CityRecipe.panAt(
         2 * hissAt - 1,

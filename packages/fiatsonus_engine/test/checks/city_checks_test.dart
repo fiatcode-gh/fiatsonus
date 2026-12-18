@@ -13,9 +13,9 @@ const _config = SoundscapeCheckConfig(
   id: 'city',
   lufsMin: -21.0,
   lufsMax: -19.0,
-  // The edge and corner renders measure -25.77 (48 kHz, traffic 0, distance
-  // 1, time 1) to -13.90 (44.1 kHz, traffic 1, distance 0, time 0): widened
-  // by 3 LU and rounded out.
+  // The edge and corner renders measure -26.03 (48 kHz, traffic 0, distance
+  // 1, time 1) to -13.81 (44.1 kHz, traffic 1, distance 0, time 0): widened
+  // by about 3 LU and rounded out.
   edgeLufsMin: -29.0,
   edgeLufsMax: -10.0,
   levelSeconds: 600,
@@ -84,8 +84,8 @@ void main() {
   });
 
   // The full mix's largest maxJumpZ against the limit 12, at 44.1 / 48 kHz:
-  // static (600 s) 5.01 / 5.45; sweeps traffic 4.84 / 4.67, distance
-  // 4.62 / 4.85, time 4.72 / 4.75; toggle 4.52 / 4.70; edges 4.96 / 5.24.
+  // static (600 s) 5.06 / 5.47; sweeps traffic 4.87 / 4.65, distance
+  // 4.61 / 4.83, time 4.71 / 4.75; toggle 4.50 / 4.70; edges 5.96 / 5.24.
   group('click margin', () {
     for (final rate in checkRates) {
       test('$rate Hz: static, sweeps, toggle and edges under the limit', () {

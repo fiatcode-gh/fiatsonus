@@ -142,14 +142,16 @@ abstract final class CityRecipe {
   static const double hissMinAt = 0.3;
   static const double hissMaxAt = 0.7;
 
-  /// Hiss length range and attack in seconds, high-pass cutoff in Hz, Q and
-  /// gain.
+  /// Hiss length range and attack in seconds, high-pass cutoff in Hz and Q.
   static const double hissMinSeconds = 0.5;
   static const double hissMaxSeconds = 1.5;
   static const double hissAttackSeconds = 0.05;
   static const double hissHz = 2000;
   static const double hissQ = 0.7071;
-  static const double hissGain = 0.5;
+
+  /// Gain on the hiss pool's bus (tuned): the hiss sits 11 LU under the
+  /// tires in its own half-second windows at Traffic 1.
+  static const double hissGain = 3.73;
 
   // Distance: low-pass and reverb send on the whole mix.
 
