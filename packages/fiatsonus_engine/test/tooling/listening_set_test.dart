@@ -72,6 +72,20 @@ const List<String> _forestFiles = [
   '11-defaults-long.wav',
 ];
 
+const List<String> _cityFiles = [
+  '01-defaults.wav',
+  '02-traffic-0.wav',
+  '03-traffic-1.wav',
+  '04-distance-0.wav',
+  '05-distance-1.wav',
+  '06-time-0.wav',
+  '07-time-1.wav',
+  '08-sweep-traffic.wav',
+  '09-sweep-distance.wav',
+  '10-sweep-time.wav',
+  '11-defaults-long.wav',
+];
+
 const RenderSummary _summary = RenderSummary(
   frames: 1,
   peak: 11500,
@@ -354,6 +368,45 @@ void main() {
           .where((l) => l.startsWith('  [ ] '))
           .toList();
       final questions = _docAcceptance('night insects / forest');
+      expect(questions, hasLength(3));
+      expect(signOff, hasLength(questions.length));
+      for (var i = 0; i < signOff.length; i++) {
+        expect(signOff[i], startsWith('  [ ] ${questions[i]}  '));
+      }
+    });
+
+    test('every file name it mentions is an item', () {
+      final names = {for (final i in items) i.fileName};
+      final mentioned = RegExp(r'\d\d-[a-z0-9-]+\.wav')
+          .allMatches(readme.substring(readme.indexOf('Sign-off:')))
+          .map((m) => m.group(0)!);
+      expect(mentioned, isNotEmpty);
+      for (final n in mentioned) {
+        expect(names, contains(n));
+      }
+    });
+  });
+
+  group('city', () {
+    final items = listeningSet('city');
+    final readme = listeningReadme('city', items, [
+      for (final _ in items) _summary,
+    ]);
+    final lines = readme.split('\n');
+
+    test('gives 11 items in order', () {
+      expect([for (final i in items) i.fileName], _cityFiles);
+      expect(items.last.job.seconds, 600);
+    });
+
+    test('sign-off questions are the doc Acceptance list word for word', () {
+      final start = lines.indexWhere((l) => l.startsWith('Sign-off:'));
+      final end = lines.indexWhere((l) => l.startsWith('Also note'));
+      final signOff = lines
+          .sublist(start + 1, end)
+          .where((l) => l.startsWith('  [ ] '))
+          .toList();
+      final questions = _docAcceptance('distant city / traffic');
       expect(questions, hasLength(3));
       expect(signOff, hasLength(questions.length));
       for (var i = 0; i < signOff.length; i++) {

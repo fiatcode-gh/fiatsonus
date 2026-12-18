@@ -120,6 +120,23 @@ const Map<String, List<(String, String)>> _signOff = {
       '11-defaults-long.wav',
     ),
   ],
+  'city': [
+    (
+      'At default settings it sounds like a city at night, not a synth '
+          '(phone speaker).',
+      '01-defaults.wav (phone speaker)',
+    ),
+    (
+      'A single car pass-by has a clear approach, peak and fade, with a pitch '
+          'drop.',
+      '01-defaults.wav, 02-traffic-0.wav',
+    ),
+    (
+      'No two consecutive pass-bys sound the same, and a 10-minute file never '
+          'sounds like a loop.',
+      '01-defaults.wav, 11-defaults-long.wav',
+    ),
+  ],
 };
 
 /// Extra 30 s files per soundscape: file name, what it plays, its params.
