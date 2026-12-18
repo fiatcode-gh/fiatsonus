@@ -200,7 +200,9 @@ default sliders; the others play whatever is selected.
 - `tool/device/ui_tap.sh [--x <fraction>] <label> [package]`: taps the
   on-screen node whose text, content-desc or resource-id (a Flutter
   `Semantics` identifier) is `<label>`, at its vertical centre and
-  `<fraction>` of its width (default 0.5).
+  `<fraction>` of its width (default 0.5). A `timer-*`, `param-*` or
+  `resetParams` label lives in a sheet: ui_tap opens that sheet first and
+  closes it afterwards.
 - `tool/device/snapshot.sh <dir>`: writes one snapshot (stats, CPU, cores,
   AudioFlinger, battery, services) for the report.
 - `dart tool/device/report.dart --t0 <dir> --t1 <dir>`: turns two snapshots

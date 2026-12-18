@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="dev.fiatcode.fiatsonus" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,1400][1080,2400]">
+    <node index="0" text="" resource-id="resetParams" class="android.widget.Button" package="dev.fiatcode.fiatsonus" content-desc="Reset" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[836,1500][1036,1596]" />
+    <node index="1" text="" resource-id="param-height" class="android.widget.SeekBar" package="dev.fiatcode.fiatsonus" content-desc="Height&#10;50%" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[44,1640][1036,1784]" />
+    <node index="2" text="" resource-id="param-spray" class="android.widget.SeekBar" package="dev.fiatcode.fiatsonus" content-desc="Spray&#10;50%" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[44,1820][1036,1964]" />
+    <node index="3" text="" resource-id="param-mist" class="android.widget.SeekBar" package="dev.fiatcode.fiatsonus" content-desc="Mist&#10;50%" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[44,2000][1036,2144]" />
+  </node>
+</hierarchy>

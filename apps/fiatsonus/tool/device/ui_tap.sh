@@ -3,12 +3,12 @@
 # (Flutter's Semantics identifier reaches Android as the resource-id). The tap
 # lands at the node's vertical centre and at <fraction> of its width from the
 # left (default 0.5, the centre); --x 0.9 taps near a slider's right end.
-# A soundscape-* label is a chip of the horizontally scrolling picker: when
-# the chip is off screen or clipped at the screen edge, the row is swiped
-# toward it first (ui_row_reveal in common.sh) and the screen dumped again.
+# A timer-*, param-* or resetParams label lives in a sheet (ui_sheet_for in
+# common.sh): when it is not on screen, ui_tap opens its sheet from the
+# main-screen pill first and closes the sheet it opened after the tap.
 # Usage: tool/device/ui_tap.sh [--x <fraction>] <label> [package]
-# Exits 2 when no such node is on screen after three dumps (five for a
-# soundscape-* chip).
+# Exits 2 when no such node is on screen after three dumps (four for a sheet
+# label), 3 when the sheet ui_tap opened does not close.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -27,59 +27,65 @@ label=$1
 package=${2:-}
 require_device
 
-width=
-if [[ $label == soundscape-* ]]; then
-  # `wm size` prints the physical size, then any override; the last counts.
-  sizes=$(a shell wm size | tr -d '\r')
-  width=$(grep -oE '[0-9]+x[0-9]+' <<<"$sizes" | tail -n 1 | cut -d x -f 1 || true)
-  [[ $width =~ ^[0-9]+$ ]] || die "cannot read the screen width from 'wm size'"
-fi
+sheet=$(ui_sheet_for "$label")
+attempts=3
+if [ -n "$sheet" ]; then attempts=4; fi
+opened=false
 
-# swipe_row <end|start> <y>: scrolls the picker row toward its end (finger
-# from 75 % to 25 % of the screen width) or its start (the other way).
-swipe_row() {
-  local from=$((width * 3 / 4)) to=$((width / 4))
-  if [ "$1" = start ]; then
-    from=$((width / 4))
-    to=$((width * 3 / 4))
-  fi
-  a shell input swipe "$from" "$2" "$to" "$2" 300
-  say "swiped the picker toward its $1 for '$label'"
-  sleep 1
+dump() {
+  a shell 'uiautomator dump /sdcard/fiatsonus_ui.xml >/dev/null 2>&1 && cat /sdcard/fiatsonus_ui.xml' | tr -d '\r' || true
 }
 
-unknown_swipes=0
-attempts=3
-if [ -n "$width" ]; then attempts=5; fi
+# tap_bounds <bounds> <fraction>: taps at <fraction> of the node's width and
+# its vertical centre; leaves the point in x and y.
+tap_bounds() {
+  read -r x y < <(sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/' <<<"$1" |
+    awk -v f="$2" '{ printf "%d %d\n", $1 + f * ($3 - $1), ($2 + $4) / 2 }')
+  a shell input tap "$x" "$y"
+}
+
+tapped=false
 for ((attempt = 1; attempt <= attempts; attempt++)); do
-  xml=$(a shell 'uiautomator dump /sdcard/fiatsonus_ui.xml >/dev/null 2>&1 && cat /sdcard/fiatsonus_ui.xml' | tr -d '\r' || true)
-  if [ -n "$width" ]; then
-    read -r reveal y <<<"$(ui_row_reveal "$label" "$width" <<<"$xml")"
-    case $reveal in
-      end | start)
-        swipe_row "$reveal" "$y"
-        continue
-        ;;
-      unknown)
-        # The chip is not in the dump: try the row's end first, then its
-        # start twice (the row may already sit at its end).
-        if [ "$unknown_swipes" -lt 3 ]; then
-          if [ "$unknown_swipes" -eq 0 ]; then swipe_row end "$y"; else swipe_row start "$y"; fi
-          unknown_swipes=$((unknown_swipes + 1))
-          continue
-        fi
-        ;;
-    esac
-  fi
+  xml=$(dump)
   bounds=$(ui_node_bounds "$label" "$package" <<<"$xml")
   if [ -n "$bounds" ]; then
-    read -r x y < <(sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/' <<<"$bounds" |
-      awk -v f="$fraction" '{ printf "%d %d\n", $1 + f * ($3 - $1), ($2 + $4) / 2 }')
-    a shell input tap "$x" "$y"
+    tap_bounds "$bounds" "$fraction"
     say "tapped '$label' at $x,$y"
+    tapped=true
+    break
+  fi
+  if [ -n "$sheet" ] && ! $opened; then
+    pill=$(ui_node_bounds "$sheet" "$PKG" <<<"$xml")
+    if [ -n "$pill" ]; then
+      tap_bounds "$pill" 0.5
+      opened=true
+      say "opened $sheet for '$label'"
+      sleep "$UI_SETTLE_S"
+      continue
+    fi
+  fi
+  if [ "$attempt" -lt "$attempts" ]; then sleep "$UI_SETTLE_S"; fi
+done
+$tapped || {
+  echo "ui_tap.sh: no node labelled '$label'${package:+ in $package}" >&2
+  exit 2
+}
+$opened || exit 0
+
+# Closes the sheet ui_tap opened: the timer sheet closes itself on a choice;
+# BACK is sent only while <label> is still on screen, so it never leaves the
+# app.
+back=false
+for ((check = 1; check <= 3; check++)); do
+  sleep "$UI_SETTLE_S"
+  if [ -z "$(ui_node_bounds "$label" "$package" <<<"$(dump)")" ]; then
+    say "closed $sheet"
     exit 0
   fi
-  if [ "$attempt" -lt "$attempts" ]; then sleep 1; fi
+  if ! $back; then
+    a shell input keyevent KEYCODE_BACK
+    back=true
+  fi
 done
-echo "ui_tap.sh: no node labelled '$label'${package:+ in $package}" >&2
-exit 2
+echo "ui_tap.sh: the $sheet sheet did not close" >&2
+exit 3
