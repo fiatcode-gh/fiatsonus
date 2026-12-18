@@ -18,10 +18,6 @@ const _rate = 48000;
 /// The seed `Master(seed: 1)` gives its first slot.
 final _seed = Rng.mix(1, 100);
 
-/// Master seed of the solo-sum render: with Traffic 1 its first 60 s hold
-/// an air-brake hiss.
-const _hissMasterSeed = 1;
-
 final _banks = <int, NoiseBank>{};
 
 NoiseBank _bank(int rate) =>
@@ -113,13 +109,6 @@ double _rmsStereo(Float32List l, Float32List r, int from, int to) {
   return math.sqrt((a * a + b * b) / 2);
 }
 
-bool _silent(Float32List buf, [int from = 0, int? to]) {
-  for (var i = from; i < (to ?? buf.length); i++) {
-    if (buf[i] != 0.0) return false;
-  }
-  return true;
-}
-
 /// Event counts of a render: started, started per type, dropped.
 List<int> _counts(CitySoundscape s) => [
   s.vehiclesStarted,
@@ -198,25 +187,17 @@ void main() {
   });
 
   group('solos', () {
-    test('the five layer solos sum to the mix (60 s, Traffic 1, master seed '
-        '$_hissMasterSeed)', () {
-      final seed = Rng.mix(_hissMasterSeed, 100);
+    test('the four layer solos sum to the mix (60 s, Traffic 1)', () {
       const params = {'traffic': 1.0};
-      final blocks = _blocks(60);
-      final (hl, hr) = _render(
-        _make(seed: seed, solo: {CityLayer.hiss}, params: params),
-        blocks,
-      );
-      expect(_silent(hl) && _silent(hr), isFalse, reason: 'no hiss');
-      final error = _sumError(_make(seed: seed, params: params), [
+      final error = _sumError(_make(params: params), [
         for (final layer in CityLayer.values)
-          _make(seed: seed, solo: {layer}, params: params),
-      ], blocks);
+          _make(solo: {layer}, params: params),
+      ], _blocks(60));
       expect(error, lessThanOrEqualTo(1e-3));
     });
 
     test('road solos of the pass-bys sum to all roads (60 s, Traffic 1)', () {
-      const solo = {CityLayer.tires, CityLayer.engines, CityLayer.hiss};
+      const solo = {CityLayer.tires, CityLayer.engines};
       const params = {'traffic': 1.0};
       final count = _make().roads.count;
       final error = _sumError(_make(solo: solo, params: params), [
@@ -237,7 +218,6 @@ void main() {
       expect(full[0], greaterThan(0));
       expect(counts({CityLayer.rumble}), full);
       expect(counts({CityLayer.tires}, road: 0), full);
-      expect(counts({CityLayer.hiss}), full);
     });
 
     test('rumble and hum sound in every 1 s window of 60 s', () {
@@ -314,36 +294,14 @@ void main() {
       });
     }
 
-    test('activeVoices is the vehicles plus the hiss voices, at most 20 '
-        '(600 s, Traffic 1)', () {
+    test('activeVoices counts the passing vehicles (600 s, Traffic 1)', () {
       final s = _make(params: {'traffic': 1});
-      var hissSeen = false;
+      var most = 0;
       _run(s, _blocks(600), (_, _, _) {
-        final hiss = s.activeVoices - s.activeVehicles;
-        expect(hiss, inInclusiveRange(0, CityRecipe.hissVoices));
-        expect(s.activeVoices, lessThanOrEqualTo(20));
-        if (hiss > 0) hissSeen = true;
+        expect(s.activeVoices, s.activeVehicles);
+        if (s.activeVoices > most) most = s.activeVoices;
       });
-      expect(hissSeen, isTrue);
-    });
-
-    test('hiss solo: silent before the first bus, sounds later, no voice '
-        'stolen (600 s, Traffic 1)', () {
-      final s = _make(solo: {CityLayer.hiss}, params: {'traffic': 1});
-      // Buses started before the current block.
-      var buses = 0;
-      var sounded = false;
-      _run(s, _blocks(600), (b, l, r) {
-        final silent = _silent(l) && _silent(r);
-        if (buses == 0) {
-          expect(silent, isTrue, reason: 'block $b sounds before any bus');
-        }
-        if (!silent) sounded = true;
-        buses = s.vehiclesStartedOf(CityVehicleType.bus);
-      });
-      expect(buses, greaterThan(0));
-      expect(sounded, isTrue);
-      expect(s.stolenVoices, 0);
+      expect(most, greaterThan(2));
     });
 
     test('reset mid-render: quiet, no vehicle, then finite audio', () {

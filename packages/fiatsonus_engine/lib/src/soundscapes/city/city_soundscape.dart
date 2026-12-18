@@ -12,18 +12,17 @@ import '../../primitives/modulator.dart';
 import '../../primitives/noise_table.dart';
 import '../../primitives/reverb.dart';
 import '../../primitives/rng.dart';
-import '../../primitives/voice_pool.dart';
 import 'city_recipe.dart';
 import 'city_roads.dart';
 import 'city_vehicle.dart';
 
 /// The sound layers of the city.
-enum CityLayer { rumble, hum, tires, engines, hiss }
+enum CityLayer { rumble, hum, tires, engines }
 
 /// A city at night heard from a window: a low rumble and a slowly swelling
 /// hum under cars, motorbikes and buses passing on two or three fixed roads,
-/// some buses with an air-brake hiss, behind one distance low-pass and one
-/// reverb. Every recipe number lives in [CityRecipe].
+/// behind one distance low-pass and one reverb. Every recipe number lives in
+/// [CityRecipe].
 final class CitySoundscape implements Soundscape {
   static const int _trafficIndex = 0;
   static const int _distanceIndex = 1;
@@ -34,7 +33,6 @@ final class CitySoundscape implements Soundscape {
   final bool _humOn;
   final bool _tiresOn;
   final bool _enginesOn;
-  final bool _hissOn;
 
   /// The only road whose pass-bys sound; -1 = every road.
   final int _road;
@@ -43,7 +41,6 @@ final class CitySoundscape implements Soundscape {
 
   late NoiseBank _noise;
   late CityRoads _roads;
-  int _rate = 48000;
 
   int _rumblePos = 0;
   int _humPos = 0;
@@ -64,15 +61,6 @@ final class CitySoundscape implements Soundscape {
   /// Wobble walk of oscillator `k` of slot `s` at `3·s + k`.
   List<Modulator> _wobbles = const [];
 
-  // Per-slot hiss, armed by a bus at its start; countdown -1 = none.
-  final Uint8List _slotAudible = Uint8List(_slots);
-  final Int32List _hissCountdown = Int32List(_slots);
-  final Float64List _hissSeconds = Float64List(_slots);
-  final Float64List _hissLevel = Float64List(_slots);
-  final Int32List _hissPos = Int32List(_slots);
-  final Float64List _hissPan = Float64List(_slots);
-
-  final VoicePool _pool = VoicePool(capacity: CityRecipe.hissVoices);
   final Reverb _reverb = Reverb();
   final Biquad _rumbleLp = Biquad();
   final Biquad _humBp = Biquad();
@@ -108,7 +96,6 @@ final class CitySoundscape implements Soundscape {
       _humOn = solo == null || solo.contains(CityLayer.hum),
       _tiresOn = solo == null || solo.contains(CityLayer.tires),
       _enginesOn = solo == null || solo.contains(CityLayer.engines),
-      _hissOn = solo == null || solo.contains(CityLayer.hiss),
       _road = road ?? -1;
 
   @override
@@ -138,15 +125,13 @@ final class CitySoundscape implements Soundscape {
     return n;
   }
 
-  /// Hiss voices stolen from the pool since construction.
-  int get stolenVoices => _pool.stolenCount;
-
+  /// A voice is a passing vehicle.
   @override
-  int get activeVoices => activeVehicles + _pool.activeCount;
+  int get activeVoices => activeVehicles;
 
-  /// True when every filter state and the reverb memory are exactly 0.0, no
-  /// hiss voice is active and no vehicle is. Scans the reverb memory:
-  /// diagnostics only, never called from render.
+  /// True when every filter state and the reverb memory are exactly 0.0 and
+  /// no vehicle is active. Scans the reverb memory: diagnostics only, never
+  /// called from render.
   bool get isQuiet {
     for (var i = 0; i < _slots; i++) {
       final v = _vehicles[i];
@@ -155,13 +140,11 @@ final class CitySoundscape implements Soundscape {
     return _rumbleLp.isQuiet &&
         _humBp.isQuiet &&
         _distanceLp.isQuiet &&
-        _reverb.isQuiet &&
-        _pool.activeCount == 0;
+        _reverb.isQuiet;
   }
 
   @override
   void prepare(int sampleRate, int seed, NoiseBank noise) {
-    _rate = sampleRate;
     _params.prepare(sampleRate);
     _noise = noise;
 
@@ -204,8 +187,6 @@ final class CitySoundscape implements Soundscape {
     for (var i = 0; i < _slots; i++) {
       _vehicles[i].prepare(sampleRate);
     }
-    _hissCountdown.fillRange(0, _slots, -1);
-    _slotAudible.fillRange(0, _slots, 0);
 
     _rumbleLp.prepare(sampleRate);
     _humBp
@@ -213,7 +194,6 @@ final class CitySoundscape implements Soundscape {
       ..set(BiquadType.bandPass, CityRecipe.humHz, CityRecipe.humQ);
     _distanceLp.prepare(sampleRate);
     _reverb.prepare(sampleRate);
-    _pool.prepare(sampleRate);
 
     _startedOf.fillRange(0, _startedOf.length, 0);
     _started = 0;
@@ -309,20 +289,6 @@ final class CitySoundscape implements Soundscape {
       );
     }
 
-    _spawnHiss(frames);
-    // The hiss gain sits on the pool's bus, not in the voice level, which
-    // the pool clamps at 4.0. With no active voice nothing is pending (a
-    // stolen voice's fade-out belongs to the voice that took its place), so
-    // the step is skipped.
-    if (_pool.activeCount > 0) {
-      clearBlock(tempL, frames);
-      clearBlock(tempR, frames);
-      _pool.render(tempL, tempR, frames);
-      const hiss = CityRecipe.hissGain;
-      addRamp(tempL, mixL, frames, hiss, hiss);
-      addRamp(tempR, mixR, frames, hiss, hiss);
-    }
-
     _distanceLp.processStereo(mixL, mixR, frames);
     final wetL = _wetL;
     final wetR = _wetR;
@@ -391,10 +357,13 @@ final class CitySoundscape implements Soundscape {
     // Unused draw: it was the removed noise engine's brown table position;
     // it stays so every later draw, and so the timeline, does not move.
     rng.nextU32();
-    final hissRoll = rng.nextDouble();
-    final hissAtR = rng.nextDouble();
-    final hissSecondsR = rng.nextDouble();
-    final hissPos = rng.nextU32() % noise.white.length;
+    // Unused draws: they were the removed air-brake hiss's chance, place,
+    // length and white table position; they stay so every later draw, and
+    // so the timeline, does not move.
+    rng.nextDouble();
+    rng.nextDouble();
+    rng.nextDouble();
+    rng.nextU32();
     final road = _nextRoad();
 
     var slot = -1;
@@ -460,58 +429,6 @@ final class CitySoundscape implements Soundscape {
     );
     _started++;
     _startedOf[t]++;
-    _slotAudible[slot] = audible ? 1 : 0;
-    _hissCountdown[slot] = -1;
-
-    if (type == CityVehicleType.bus && hissRoll < CityRecipe.hissChance) {
-      final n = (seconds * _rate).round();
-      final length = n > 2 ? n : 2;
-      final hissAt = _lerp(CityRecipe.hissMinAt, CityRecipe.hissMaxAt, hissAtR);
-      _hissCountdown[slot] = offset + (hissAt * length).round();
-      _hissSeconds[slot] = _lerp(
-        CityRecipe.hissMinSeconds,
-        CityRecipe.hissMaxSeconds,
-        hissSecondsR,
-      );
-      _hissLevel[slot] = base;
-      _hissPos[slot] = hissPos;
-      _hissPan[slot] = CityRecipe.panAt(
-        2 * hissAt - 1,
-        metres,
-        angle,
-        direction,
-      );
-    }
-  }
-
-  /// Spawns every hiss whose countdown falls inside this block, when the
-  /// hiss sounds and its slot is audible; the countdown is consumed either
-  /// way.
-  void _spawnHiss(int frames) {
-    final countdown = _hissCountdown;
-    for (var i = 0; i < _slots; i++) {
-      final at = countdown[i];
-      if (at < 0) continue;
-      if (at >= frames) {
-        countdown[i] = at - frames;
-        continue;
-      }
-      countdown[i] = -1;
-      if (!_hissOn || _slotAudible[i] == 0) continue;
-      _pool.spawn(
-        _noise.white,
-        0,
-        _hissPos[i],
-        BiquadType.highPass,
-        CityRecipe.hissHz,
-        CityRecipe.hissQ,
-        CityRecipe.hissAttackSeconds,
-        _hissSeconds[i],
-        _hissLevel[i],
-        _hissPan[i],
-        at,
-      );
-    }
   }
 
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
@@ -522,10 +439,8 @@ final class CitySoundscape implements Soundscape {
     _humBp.reset();
     _distanceLp.reset();
     _reverb.reset();
-    _pool.reset();
     for (var i = 0; i < _slots; i++) {
       _vehicles[i].reset();
     }
-    _hissCountdown.fillRange(0, _slots, -1);
   }
 }

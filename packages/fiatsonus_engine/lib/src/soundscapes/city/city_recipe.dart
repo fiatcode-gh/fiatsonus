@@ -63,9 +63,8 @@ abstract final class CityRecipe {
   static const double eventGapMin = 0.5;
   static const double eventGapMax = 1.5;
 
-  /// Vehicle slots, and voices of the air-brake hiss pool.
+  /// Vehicle slots.
   static const int vehicleSlots = 16;
-  static const int hissVoices = 4;
 
   /// Pass-by length range in seconds (car, motorbike, bus).
   static const List<double> passMinSeconds = [3, 2, 6];
@@ -132,26 +131,6 @@ abstract final class CityRecipe {
 
   /// Pan range (±).
   static const double panWidth = 0.9;
-
-  // Air-brake hiss: a short burst of high-passed white noise on some bus
-  // pass-bys.
-
-  /// Chance per bus pass-by, and the range of its place as a share of the
-  /// pass.
-  static const double hissChance = 0.5;
-  static const double hissMinAt = 0.3;
-  static const double hissMaxAt = 0.7;
-
-  /// Hiss length range and attack in seconds, high-pass cutoff in Hz and Q.
-  static const double hissMinSeconds = 0.5;
-  static const double hissMaxSeconds = 1.5;
-  static const double hissAttackSeconds = 0.05;
-  static const double hissHz = 2000;
-  static const double hissQ = 0.7071;
-
-  /// Gain on the hiss pool's bus (tuned): the hiss sits 11 LU under the
-  /// tires in its own half-second windows at Traffic 1.
-  static const double hissGain = 3.73;
 
   // Distance: low-pass and reverb send on the whole mix.
 

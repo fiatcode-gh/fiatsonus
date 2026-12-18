@@ -1,8 +1,6 @@
 @Timeout(Duration(minutes: 30))
 library;
 
-import 'dart:typed_data';
-
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:fiatsonus_engine/offline.dart';
 import 'package:test/test.dart';
@@ -19,14 +17,6 @@ const _tolerance = 1.0;
 
 /// S4: largest distance of a layer solo under the full mix, in LU.
 const _floor = 22.0;
-
-/// The air-brake hiss (PLAN locked decision 19), measured in its own
-/// half-second windows: LU under the tires solo at [_hissTarget], the
-/// least it sits under the tires at [_hissClosest], and the fewest hisses
-/// each hiss setting holds in 600 s. The floor is [_floor].
-const _hissUnder = 11.0;
-const _hissCeiling = 1.0;
-const _hissMin = 10;
 
 /// Largest spread of the five soundscapes' phone loudness, in LU (P8).
 const _p8Limit = 2.0;
@@ -58,14 +48,6 @@ const _traffic0 = 'Traffic 0';
 const _distance0 = 'Distance 0';
 const _time0 = 'Time 0';
 const _corner = 'Traffic 0, Time 1';
-const _hissTarget = 'Traffic 1';
-const _hissClosest = 'Traffic 1, Distance 0';
-const _hissFloorSettings = [
-  _hissTarget,
-  _hissClosest,
-  'Traffic 1, Time 0',
-  'Traffic 1, Distance 1',
-];
 
 const _settings = <String, Map<String, double>>{
   _defaults: {},
@@ -73,14 +55,10 @@ const _settings = <String, Map<String, double>>{
   _distance0: {'distance': 0.0},
   _time0: {'time': 0.0},
   _corner: {'traffic': 0.0, 'time': 1.0},
-  _hissTarget: {'traffic': 1.0},
-  _hissClosest: {'traffic': 1.0, 'distance': 0.0},
-  'Traffic 1, Time 0': {'traffic': 1.0, 'time': 0.0},
-  'Traffic 1, Distance 1': {'traffic': 1.0, 'distance': 1.0},
 };
 
 /// The pass-bys judged as one layer.
-const _passBys = {CityLayer.tires, CityLayer.engines, CityLayer.hiss};
+const _passBys = {CityLayer.tires, CityLayer.engines};
 
 /// The layers the floor judges at every setting, by name.
 const _floorLayers = <String, Set<CityLayer>>{
@@ -162,74 +140,6 @@ _Stats _stats(
 double _lufs(Set<CityLayer>? solo, String setting) =>
     _stats(solo, setting).lufs;
 
-/// The hiss solo's windows at a setting: the first frame of every chunk in
-/// which a hiss began, inside 10..600 s.
-final _hissWindows = <String, List<int>>{};
-
-/// Loudness of a stem over the hiss windows, by stem and setting.
-final _hissCache = <String, double>{};
-
-/// Loudness of [solo] (null: the full mix) at [setting] over every
-/// half-second window from the start of a hiss (PLAN locked decision 19);
-/// the windows come from the hiss solo's render. Cached.
-double _hissLufs(Set<CityLayer>? solo, String setting) {
-  final key = '${_name(solo)} @ $setting';
-  final cached = _hissCache[key];
-  if (cached != null) return cached;
-  const rate = 48000;
-  const win = rate ~/ 2;
-  final hissOnly =
-      solo != null && solo.length == 1 && solo.single == CityLayer.hiss;
-  final starts = hissOnly ? <int>[] : _windowsOf(setting);
-  final scape = CitySoundscape(solo: solo);
-  var previousCount = 0;
-  var previousFrame = 0;
-  final run = renderMaster(
-    scape,
-    rate: rate,
-    seconds: _seconds,
-    params: _settings[setting]!,
-    beforeChunk: hissOnly
-        ? (_, frame) {
-            final count = scape.activeVoices - scape.activeVehicles;
-            if (count > previousCount) starts.add(previousFrame);
-            previousCount = count;
-            previousFrame = frame;
-          }
-        : null,
-  );
-  if (hissOnly) {
-    starts.retainWhere((s) => s >= run.at(_from) && s + win <= run.frames);
-    _hissWindows[setting] = starts;
-  }
-  final meter = LoudnessMeter(rate);
-  for (final start in starts) {
-    meter.add(
-      Int16List.sublistView(run.out, start * 2, (start + win) * 2),
-      win,
-    );
-  }
-  final lufs = meter.lufs;
-  print(
-    'hiss windows $key: ${starts.length} windows, '
-    '${lufs.toStringAsFixed(2)} LUFS',
-  );
-  return _hissCache[key] = lufs;
-}
-
-/// The hiss windows at [setting], rendering the hiss solo if needed.
-List<int> _windowsOf(String setting) {
-  if (!_hissWindows.containsKey(setting)) {
-    _hissLufs({CityLayer.hiss}, setting);
-  }
-  return _hissWindows[setting]!;
-}
-
-/// LU the hiss sits under [solo] (null: the full mix) at [setting], in the
-/// hiss's own windows.
-double _hissUnderOf(Set<CityLayer>? solo, String setting) =>
-    _hissLufs(solo, setting) - _hissLufs({CityLayer.hiss}, setting);
-
 Matcher _near(double target, double tolerance) =>
     inInclusiveRange(target - tolerance, target + tolerance);
 
@@ -278,38 +188,6 @@ void main() {
       }
     }
     floor('engines', {CityLayer.engines}, _defaults);
-  });
-
-  group('air-brake hiss', () {
-    for (final setting in _hissFloorSettings) {
-      test('holds at least $_hissMin hisses in 600 s at $setting', () {
-        final n = _windowsOf(setting).length;
-        print('hisses @ $setting: $n');
-        expect(n, greaterThanOrEqualTo(_hissMin));
-      });
-    }
-
-    test('sits $_hissUnder ± $_tolerance LU under the tires at '
-        '$_hissTarget', () {
-      final u = _hissUnderOf({CityLayer.tires}, _hissTarget);
-      print('hiss under tires @ $_hissTarget: ${u.toStringAsFixed(2)} LU');
-      expect(u, _near(_hissUnder, _tolerance), reason: '$u LU');
-    });
-
-    for (final setting in _hissFloorSettings) {
-      test('sits at most $_floor LU under the mix at $setting', () {
-        final u = _hissUnderOf(null, setting);
-        print('hiss floor @ $setting: ${u.toStringAsFixed(2)} LU');
-        expect(u, lessThanOrEqualTo(_floor), reason: '$u LU');
-      });
-    }
-
-    test('sits at least $_hissCeiling LU under the tires at '
-        '$_hissClosest', () {
-      final u = _hissUnderOf({CityLayer.tires}, _hissClosest);
-      print('hiss ceiling @ $_hissClosest: ${u.toStringAsFixed(2)} LU');
-      expect(u, greaterThanOrEqualTo(_hissCeiling), reason: '$u LU');
-    });
   });
 
   group('Traffic 0', () {

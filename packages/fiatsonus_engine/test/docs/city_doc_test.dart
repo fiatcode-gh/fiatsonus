@@ -77,10 +77,6 @@ void main() {
       _row(layers, 'Motorbike'),
       contains('× ${CityRecipe.engineBoost[CityVehicleType.motorbike.index]}'),
     );
-    expect(
-      _row(layers, 'Bus/truck'),
-      contains('Hiss gain ${CityRecipe.hissGain}'),
-    );
     final placement = _row(layers, 'Placement');
     expect(placement, contains('±${CityRecipe.panWidth}'));
     expect(placement, contains('${CityRecipe.vehicleSlots} slots'));
@@ -93,5 +89,10 @@ void main() {
   test('horns are parked outside the section', () {
     expect(section, isNot(contains('Horn')));
     expect(_doc(), contains('\n## Horns (parked)\n'));
+  });
+
+  test('the air-brake hiss is parked outside the section', () {
+    expect(section.toLowerCase(), isNot(contains('hiss')));
+    expect(_doc(), contains('\n## Air-brake hiss (parked)\n'));
   });
 }

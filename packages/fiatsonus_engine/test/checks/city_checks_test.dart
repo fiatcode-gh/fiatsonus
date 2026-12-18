@@ -14,7 +14,7 @@ const _config = SoundscapeCheckConfig(
   lufsMin: -21.0,
   lufsMax: -19.0,
   // The edge and corner renders measure -26.03 (48 kHz, traffic 0, distance
-  // 1, time 1) to -13.81 (44.1 kHz, traffic 1, distance 0, time 0): widened
+  // 1, time 1) to -13.85 (44.1 kHz, traffic 1, distance 0, time 0): widened
   // by about 3 LU and rounded out.
   edgeLufsMin: -29.0,
   edgeLufsMax: -10.0,
@@ -27,11 +27,6 @@ const _config = SoundscapeCheckConfig(
 
 /// The busiest corner: the most pass-bys at the highest rate.
 const _busy = {'traffic': 1.0, 'time': 0.0};
-
-/// Most vehicles and hiss voices allowed at once at [_busy] (16 slots plus
-/// the 4 hiss voices). 600 s there start 442 pass-bys, drop none and peak at
-/// 10 (44.1 kHz) and 9 (48 kHz) voices.
-const _busyMaxVoices = 20;
 
 /// Every edge and corner the generic edge check renders.
 List<Map<String, double>> _edges(List<ParamSpec> specs) => [
@@ -85,7 +80,7 @@ void main() {
 
   // The full mix's largest maxJumpZ against the limit 12, at 44.1 / 48 kHz:
   // static (600 s) 5.06 / 5.47; sweeps traffic 4.87 / 4.65, distance
-  // 4.61 / 4.83, time 4.71 / 4.75; toggle 4.50 / 4.70; edges 5.96 / 5.24.
+  // 4.61 / 4.83, time 4.71 / 4.75; toggle 4.50 / 4.70; edges 4.98 / 5.24.
   group('click margin', () {
     for (final rate in checkRates) {
       test('$rate Hz: static, sweeps, toggle and edges under the limit', () {
@@ -145,7 +140,7 @@ void main() {
 
   group('busy corner: traffic 1, time 0 for 600 s', () {
     for (final rate in checkRates) {
-      test('$rate Hz: clean, no vehicle dropped, voices bounded', () {
+      test('$rate Hz: clean, no vehicle dropped', () {
         final city = CitySoundscape();
         final run = renderMaster(city, rate: rate, seconds: 600, params: _busy);
         print(
@@ -156,7 +151,6 @@ void main() {
         );
         expectCleanRender(run, 'busy corner');
         expect(city.vehiclesDropped, 0);
-        expect(run.maxVoices, lessThanOrEqualTo(_busyMaxVoices));
       });
     }
   });
