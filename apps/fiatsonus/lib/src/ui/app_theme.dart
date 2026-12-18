@@ -304,6 +304,15 @@ abstract final class AppMotion {
   /// The curve of [page].
   static const Curve emphasized = Curves.easeInOutCubic;
 
+  /// A small state change: the selected soundscape dot's width and colour.
+  static const Duration short = Duration(milliseconds: 150);
+
+  /// A control's state change: the Play/Stop button's colours and icon.
+  static const Duration medium = Duration(milliseconds: 250);
+
+  /// The curve of [short] and [medium].
+  static const Curve standard = Curves.easeOutCubic;
+
   /// [duration], or zero when the platform asks for reduced motion.
   static Duration of(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;

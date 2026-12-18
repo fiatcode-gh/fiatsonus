@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'app_theme.dart';
 
 /// Opens the app's modal bottom sheet: as tall as its content, under the
-/// status bar at most, with a drag handle.
+/// status bar at most, with a drag handle. Material's sheet transition, none
+/// under reduced motion.
 Future<void> showAppSheet(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -11,6 +12,9 @@ Future<void> showAppSheet(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
+  sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : null,
   builder: builder,
 );
 

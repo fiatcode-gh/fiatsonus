@@ -453,6 +453,9 @@ void main() {
     );
 
     await app.play(tester);
+    // The transition ends; the next frame drops the outgoing Play icon.
+    await tester.pump(AppMotion.medium + const Duration(milliseconds: 50));
+    await tester.pump();
     final playing = _playStyle(tester);
     expect(playing.fill, scheme.surfaceContainer);
     expect(playing.icon, scheme.primary);
@@ -749,9 +752,9 @@ void main() {
       app.settings.setSleepTimer(const Duration(minutes: 30));
       await app.play(tester);
       expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
-      // Play turned into Stop: let the button's colours finish their
-      // transition so the settled colours are judged.
-      await tester.pump(kThemeChangeDuration);
+      // Play turned into Stop: let the button finish its transition so the
+      // settled colours are judged.
+      await tester.pump(AppMotion.medium);
       await expectGuidelines(tester);
       semantics.dispose();
     });

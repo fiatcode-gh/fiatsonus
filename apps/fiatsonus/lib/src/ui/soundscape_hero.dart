@@ -223,21 +223,18 @@ final class _SoundscapeDots extends StatelessWidget {
                   radius: AppSize.dotTarget / 2,
                   onTap: () => onSelect(id),
                   child: Center(
-                    child: SizedBox(
+                    child: AnimatedContainer(
+                      duration: AppMotion.of(context, AppMotion.short),
+                      curve: AppMotion.standard,
                       width: id == selectedId
                           ? AppSize.dotSelectedWidth
                           : AppSize.dot,
                       height: AppSize.dot,
-                      child: DecoratedBox(
-                        decoration: id == selectedId
-                            ? ShapeDecoration(
-                                color: scheme.primary,
-                                shape: const StadiumBorder(),
-                              )
-                            : BoxDecoration(
-                                color: scheme.outline,
-                                shape: BoxShape.circle,
-                              ),
+                      decoration: ShapeDecoration(
+                        color: id == selectedId
+                            ? scheme.primary
+                            : scheme.outline,
+                        shape: const StadiumBorder(),
                       ),
                     ),
                   ),
