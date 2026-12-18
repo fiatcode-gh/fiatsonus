@@ -563,7 +563,7 @@ void main() {
     for (final id in soundscapeIds) {
       app.settings.selectSoundscape(id);
       await tester.pump();
-      // At 2.0× the main screen scrolls: bring the pill into view first.
+      // At 2.0× the main screen scrolls: bring the control into view first.
       await tester.ensureVisible(_key('openAdjust'));
       await tester.pump();
       await app.openAdjust(tester);

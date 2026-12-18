@@ -45,7 +45,9 @@ final class AppSheetBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: const BoxConstraints(
+            minHeight: AppSize.sheetTitleHeight,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [

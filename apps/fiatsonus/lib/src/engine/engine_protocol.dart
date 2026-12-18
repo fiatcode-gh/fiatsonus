@@ -1,5 +1,4 @@
 import 'engine_stats.dart';
-import 'level_meter.dart' show kLevelFloorDbfs;
 
 /// Messages from the UI isolate to the engine isolate (PLAN 4.3): plain
 /// lists of `String`, `int`, `double` and `bool`.
@@ -78,7 +77,7 @@ final class EngineStatsEvent extends EngineEvent {
   List<Object> encode() => ['stats', ...stats.toFields()];
 }
 
-/// The output level of one window, in dBFS ([kLevelFloorDbfs] at silence).
+/// The output level of one window, in dBFS (−100 dBFS at silence).
 final class EngineLevel extends EngineEvent {
   const EngineLevel(this.dbfs);
 

@@ -62,10 +62,10 @@ final class _ParamSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final text = ExcludeSemantics(
-      child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-    );
+    final style = Theme.of(context).textTheme.bodyMedium!;
+    final fontSize = style.fontSize!;
+    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    final text = ExcludeSemantics(child: Text(label, style: style));
     final slider = Semantics(
       container: true,
       identifier: 'param-$id',

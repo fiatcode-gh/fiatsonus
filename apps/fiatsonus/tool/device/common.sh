@@ -67,7 +67,7 @@ ui_node_bounds() {
 # Seconds ui_tap.sh waits for a sheet to open or close, and between dumps.
 UI_SETTLE_S=${FIATSONUS_UI_SETTLE_S:-1}
 
-# ui_sheet_for <label>: the identifier of the main-screen pill whose sheet
+# ui_sheet_for <label>: the identifier of the main-screen control whose sheet
 # holds <label> (openTimer for timer-*, openAdjust for param-* and
 # resetParams); nothing for a label on the main screen itself.
 ui_sheet_for() {

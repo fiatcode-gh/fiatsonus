@@ -5,10 +5,11 @@
 # left (default 0.5, the centre); --x 0.9 taps near a slider's right end.
 # A timer-*, param-* or resetParams label lives in a sheet (ui_sheet_for in
 # common.sh): when it is not on screen, ui_tap opens its sheet from the
-# main-screen pill first and closes the sheet it opened after the tap.
+# main-screen control first and closes the sheet it opened after the tap.
 # Usage: tool/device/ui_tap.sh [--x <fraction>] <label> [package]
 # Exits 2 when no such node is on screen after three dumps (four for a sheet
-# label), 3 when the sheet ui_tap opened does not close.
+# label), after one BACK when the sheet ui_tap opened is still on screen;
+# 3 when the sheet ui_tap opened does not close.
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -55,9 +56,9 @@ for ((attempt = 1; attempt <= attempts; attempt++)); do
     break
   fi
   if [ -n "$sheet" ] && ! $opened; then
-    pill=$(ui_node_bounds "$sheet" "$PKG" <<<"$xml")
-    if [ -n "$pill" ]; then
-      tap_bounds "$pill" 0.5
+    control=$(ui_node_bounds "$sheet" "$PKG" <<<"$xml")
+    if [ -n "$control" ]; then
+      tap_bounds "$control" 0.5
       opened=true
       say "opened $sheet for '$label'"
       sleep "$UI_SETTLE_S"
@@ -67,6 +68,18 @@ for ((attempt = 1; attempt <= attempts; attempt++)); do
   if [ "$attempt" -lt "$attempts" ]; then sleep "$UI_SETTLE_S"; fi
 done
 $tapped || {
+  # Closes the sheet ui_tap opened, but only while its marker shows the sheet
+  # is on screen, so BACK never leaves the app.
+  if $opened; then
+    case $sheet in
+      openTimer) marker=timer-0 ;;
+      openAdjust) marker=resetParams ;;
+    esac
+    if [ -n "$(ui_node_bounds "$marker" "$PKG" <<<"$xml")" ]; then
+      a shell input keyevent KEYCODE_BACK
+      say "closed $sheet"
+    fi
+  fi
   echo "ui_tap.sh: no node labelled '$label'${package:+ in $package}" >&2
   exit 2
 }

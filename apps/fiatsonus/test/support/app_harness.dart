@@ -79,15 +79,15 @@ final class AppHarness {
     await tester.pump();
   }
 
-  /// Opens the sleep-timer sheet from its pill.
+  /// Opens the sleep-timer sheet from its control.
   Future<void> openTimer(WidgetTester tester) => _open(tester, 'openTimer');
 
-  /// Opens the adjust sheet from its pill.
+  /// Opens the adjust sheet from its control.
   Future<void> openAdjust(WidgetTester tester) => _open(tester, 'openAdjust');
 
   // Bounded pumps, never a settle: the main screen may animate while playing.
-  Future<void> _open(WidgetTester tester, String pill) async {
-    await tester.tap(find.byKey(Key(pill)));
+  Future<void> _open(WidgetTester tester, String control) async {
+    await tester.tap(find.byKey(Key(control)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }

@@ -202,6 +202,9 @@ abstract final class AppSize {
   static const double heroNameGap = 8;
   static const double heroDotsGap = 8;
 
+  /// The minimum height of a sheet's title row (a tap target's height).
+  static const double sheetTitleHeight = 48;
+
   /// The width of a slider's label column.
   static const double paramLabel = 104;
 

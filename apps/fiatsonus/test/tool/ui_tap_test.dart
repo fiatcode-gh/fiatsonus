@@ -150,7 +150,7 @@ void main() {
   });
 
   test(
-    'a sheet label without its pill on screen exits 2 without a tap',
+    'a sheet label without its control on screen exits 2 without a tap',
     () async {
       final result = await _uiTap(['timer-30'], ['sheet_adjust']);
       expect(result.exitCode, 2);
@@ -158,4 +158,24 @@ void main() {
       expect(_log(), isEmpty);
     },
   );
+
+  test(
+    'a label absent from the sheet it opened exits 2 after one BACK',
+    () async {
+      final result = await _uiTap(
+        ['param-nowhere'],
+        ['main_screen', 'sheet_adjust'],
+      );
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains("no node labelled 'param-nowhere'"));
+      expect(_log(), [_tapAt('main_screen', 'openAdjust'), 'back']);
+    },
+  );
+
+  test('a label absent after its sheet did not open sends no BACK', () async {
+    final result = await _uiTap(['timer-nowhere'], ['main_screen']);
+    expect(result.exitCode, 2);
+    expect(result.stderr, contains("no node labelled 'timer-nowhere'"));
+    expect(_log(), [_tapAt('main_screen', 'openTimer')]);
+  });
 }
