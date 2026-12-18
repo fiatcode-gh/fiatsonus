@@ -20,12 +20,12 @@ abstract final class CityRecipe {
   ];
 
   /// Gain on the whole mix (tuned).
-  static const double outputTrim = 1.7;
+  static const double outputTrim = 1.82;
 
   // Rumble: band-passed noise whose centre a slow walk moves.
 
   /// Rumble level at defaults with the walk at 0 (tuned).
-  static const double rumbleGain = 0.076;
+  static const double rumbleGain = 0.0714;
 
   /// Band centre at walk −1 and +1, in Hz, and the band's Q.
   static const double rumbleLowHz = 80;
@@ -41,7 +41,7 @@ abstract final class CityRecipe {
   // Hum: the city's steady band-passed glow.
 
   /// Hum level (tuned), band centre in Hz and Q.
-  static const double humGain = 0.19;
+  static const double humGain = 0.182;
   static const double humHz = 400;
   static const double humQ = 0.7;
 
@@ -100,7 +100,7 @@ abstract final class CityRecipe {
   static const bool engineTone = true;
 
   /// Engine level (tuned).
-  static const double engineGain = 0.092;
+  static const double engineGain = 0.0883;
 
   /// Engine low-pass cutoff range in Hz, and its Q.
   static const double engineLowPassMinHz = 400;
