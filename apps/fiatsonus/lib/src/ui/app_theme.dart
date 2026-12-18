@@ -285,6 +285,14 @@ abstract final class AppPlay {
   static const double ringPlayingAlpha = 0.9;
 }
 
+/// Text style pieces shared beyond the theme's roles.
+abstract final class AppText {
+  /// Equal-width digits, so counters do not jitter as they change.
+  static const List<FontFeature> tabularFigures = [
+    FontFeature.tabularFigures(),
+  ];
+}
+
 /// Motion durations, and the switch that turns them off.
 abstract final class AppMotion {
   /// The seed wave's blend between its idle and playing looks.
