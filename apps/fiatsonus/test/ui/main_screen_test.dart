@@ -76,11 +76,11 @@ Map<String, List<ParamSpec>> _realCatalog() => {
   for (final id in soundscapeIds) id: createSoundscape(id)!.params,
 };
 
-/// Scrolls the picker row until the Forest chip is on screen.
-Future<void> _revealForest(WidgetTester tester) async {
-  await tester.ensureVisible(_key('soundscape-forest'));
+/// Scrolls the picker row until the chip of soundscape [id] is on screen.
+Future<void> _revealChip(WidgetTester tester, String id) async {
+  await tester.ensureVisible(_key('soundscape-$id'));
   await tester.pumpAndSettle();
-  expect(_key('soundscape-forest').hitTestable(), findsOneWidget);
+  expect(_key('soundscape-$id').hitTestable(), findsOneWidget);
 }
 
 Finder _key(String key) => find.byKey(Key(key));
@@ -213,7 +213,7 @@ void main() {
       final app = _App(catalog: _realCatalog());
       await app.pump(tester);
 
-      await _revealForest(tester);
+      await _revealChip(tester, 'forest');
       await tester.tap(_key('soundscape-forest'));
       await tester.pump();
 
@@ -240,7 +240,7 @@ void main() {
       await app.pump(tester);
       await app.play(tester);
 
-      await _revealForest(tester);
+      await _revealChip(tester, 'forest');
       await tester.tap(_key('soundscape-forest'));
       await tester.pump();
 
@@ -249,6 +249,53 @@ void main() {
       expect(calls.sublist(calls.length - 2), [
         (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
         (op: 'start', soundscapeId: 'forest', fade: kSwitchInFade),
+      ]);
+    });
+
+    testWidgets('the City chip is reached by scrolling the picker and '
+        'selects City', (tester) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+
+      // Before the scroll the last chip of the row lies past the 393 dp
+      // view's right edge, so a tap at its centre would miss it.
+      expect(tester.getRect(_key('soundscape-city')).right, greaterThan(393));
+      expect(_key('soundscape-city').hitTestable(), findsNothing);
+
+      await _revealChip(tester, 'city');
+      await tester.tap(_key('soundscape-city'));
+      await tester.pump();
+
+      expect(app.settings.soundscapeId, 'city');
+      expect(_chip(tester, 'soundscape-city').selected, isTrue);
+      expect(_keysWithPrefix('param-'), [
+        'param-traffic',
+        'param-distance',
+        'param-time',
+      ]);
+      for (final label in ['Traffic', 'Distance', 'Time of night']) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(_slider(tester, 'traffic').value, 0.4);
+      expect(_slider(tester, 'distance').value, 0.6);
+      expect(_slider(tester, 'time').value, 0.5);
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('tapping City while playing crossfades to it', (tester) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+      await app.play(tester);
+
+      await _revealChip(tester, 'city');
+      await tester.tap(_key('soundscape-city'));
+      await tester.pump();
+
+      expect(_text(tester, 'status'), 'Playing');
+      final calls = app.rig.engine.calls;
+      expect(calls.sublist(calls.length - 2), [
+        (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: 'city', fade: kSwitchInFade),
       ]);
     });
   });
@@ -375,6 +422,26 @@ void main() {
       expect(_slider(tester, 'insects').value, 0.5);
       expect(_slider(tester, 'warmth').value, 0.5);
       expect(_slider(tester, 'wind').value, 0.3);
+    });
+
+    testWidgets('Reset to defaults restores City after a Traffic drag', (
+      tester,
+    ) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+      app.settings.selectSoundscape('city');
+      await tester.pump();
+
+      await tester.drag(_key('param-traffic'), const Offset(120, 0));
+      await tester.pump();
+      expect(_slider(tester, 'traffic').value, greaterThan(0.4));
+
+      await tester.tap(_key('resetParams'));
+      await tester.pump();
+
+      expect(_slider(tester, 'traffic').value, 0.4);
+      expect(_slider(tester, 'distance').value, 0.6);
+      expect(_slider(tester, 'time').value, 0.5);
     });
   });
 
@@ -628,6 +695,23 @@ void main() {
         for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
         'resetParams',
         'playStop',
+      ]) {
+        expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('every real soundscape chip and City slider identifier is in '
+        'the semantics tree', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+      app.settings.selectSoundscape('city');
+      await tester.pump();
+
+      for (final id in [
+        for (final scape in soundscapeIds) 'soundscape-$scape',
+        for (final spec in app.catalog['city']!) 'param-${spec.id}',
       ]) {
         expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
       }

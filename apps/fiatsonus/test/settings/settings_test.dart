@@ -104,6 +104,54 @@ void main() {
     });
   });
 
+  test('stored settings from before City load with City at its defaults', () {
+    final decoded = decodeSettings(
+      '{"v":1,"soundscape":"forest","timerMinutes":0,"params":{'
+      '"waterfall":{"height":0.8,"spray":0.4,"width":0.7,"distance":0.4},'
+      '"ocean":{"size":0.6,"rhythm":0.5,"distance":0.3,"beach":0.1,'
+      '"wind":0.2},'
+      '"stream":{"flow":0.9,"size":0.4,"rockiness":0.4,"distance":0.3},'
+      '"forest":{"insects":0.9,"warmth":0.1,"wind":0.6}}}',
+      _real,
+    );
+
+    expect(decoded.soundscapeId, 'forest');
+    expect(decoded.params['forest'], {
+      'insects': 0.9,
+      'warmth': 0.1,
+      'wind': 0.6,
+    });
+    expect(decoded.params['city'], {
+      'traffic': 0.4,
+      'distance': 0.6,
+      'time': 0.5,
+    });
+    expect(decoded.params['waterfall']!['height'], 0.8);
+    expect(decoded.params['ocean']!['beach'], 0.1);
+    expect(decoded.params['stream']!['flow'], 0.9);
+  });
+
+  test('a stored City selection and values survive encode and decode', () {
+    final defaults = defaultSettings(_real);
+    final settings = Settings(
+      soundscapeId: 'city',
+      params: {
+        ...defaults.params,
+        'city': {'traffic': 1, 'distance': 0, 'time': 0.75},
+      },
+      timer: Duration.zero,
+    );
+
+    final decoded = decodeSettings(encodeSettings(settings, _real), _real);
+
+    expect(decoded.soundscapeId, 'city');
+    expect(decoded.params['city'], {
+      'traffic': 1.0,
+      'distance': 0.0,
+      'time': 0.75,
+    });
+  });
+
   test('encode then decode keeps every value', () {
     const settings = Settings(
       soundscapeId: 'ocean',
