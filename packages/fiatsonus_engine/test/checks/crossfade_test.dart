@@ -48,7 +48,7 @@ void main() {
         var maxVoices = 0;
         MasterRun script(Soundscape? Function(String id) build) {
           final scapes = <Soundscape>[];
-          final run = _catalogRun(rate, 85, scapes, build);
+          final run = _catalogRun(rate, 95, scapes, build);
           maxVoices = 0;
           void sampleVoices() {
             for (final scape in scapes) {
@@ -84,13 +84,18 @@ void main() {
           renderTo(56);
           switchTo('stream');
           renderTo(60);
-          const cycle = ['waterfall', 'ocean', 'stream', 'forest'];
+          const cycle = ['waterfall', 'ocean', 'stream', 'forest', 'city'];
           for (var i = 0; i < 10; i++) {
             switchTo(cycle[(cycle.indexOf(playing) + 1) % cycle.length]);
             renderTo(60.5 + 0.5 * i);
           }
+          // A longer stay on City, then away from it.
+          switchTo('city');
+          renderTo(75);
+          switchTo('forest');
+          renderTo(79);
           run.master.stop(playing, fade: _stopFade);
-          renderTo(85);
+          renderTo(95);
           sampleVoices();
           return run;
         }
