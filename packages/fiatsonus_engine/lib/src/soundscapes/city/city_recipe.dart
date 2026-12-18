@@ -20,7 +20,7 @@ abstract final class CityRecipe {
   ];
 
   /// Gain on the whole mix (tuned).
-  static const double outputTrim = 1.82;
+  static const double outputTrim = 1.84;
 
   // Rumble: band-passed noise whose centre a slow walk moves.
 
@@ -41,13 +41,13 @@ abstract final class CityRecipe {
   // Hum: the city's steady band-passed glow.
 
   /// Hum level (tuned), band centre in Hz and Q.
-  static const double humGain = 0.182;
+  static const double humGain = 0.176;
   static const double humHz = 400;
   static const double humQ = 0.7;
 
   /// How far the walk moves the hum level (ladder H), and the walk's rate
   /// range in Hz.
-  static const double humWalkDepth = 0.0;
+  static const double humWalkDepth = 0.3;
   static const double humWalkMinHz = 0.02;
   static const double humWalkMaxHz = 0.1;
 
