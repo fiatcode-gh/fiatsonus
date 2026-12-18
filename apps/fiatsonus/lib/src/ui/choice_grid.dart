@@ -61,7 +61,6 @@ final class ChoiceTile extends StatelessWidget {
     this.semanticsLabel,
     required this.selected,
     required this.onTap,
-    this.prominent = false,
   });
 
   /// The Semantics identifier (Android's resource-id).
@@ -76,9 +75,6 @@ final class ChoiceTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// A soundscape tile (true) or a timer choice (false).
-  final bool prominent;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -89,9 +85,7 @@ final class ChoiceTile extends StatelessWidget {
           ? BorderSide(color: scheme.primary, width: AppSize.selectedBorder)
           : BorderSide.none,
     );
-    final base = prominent
-        ? theme.textTheme.titleSmall
-        : theme.textTheme.labelLarge;
+    final base = theme.textTheme.labelLarge;
     return Semantics(
       container: true,
       identifier: identifier,
@@ -110,12 +104,10 @@ final class ChoiceTile extends StatelessWidget {
             customBorder: shape,
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: prominent ? AppSize.tileHeight : AppSize.chipHeight,
-              ),
+              constraints: BoxConstraints(minHeight: AppSize.chipHeight),
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: prominent ? AppSpace.sm : AppSpace.s,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s,
                   vertical: AppSpace.s,
                 ),
                 child: Row(

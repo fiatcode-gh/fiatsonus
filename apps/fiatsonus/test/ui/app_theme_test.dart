@@ -78,7 +78,7 @@ void main() {
         scheme.primary,
         scheme.surfaceContainerHigh,
       ),
-      'outline/surface (inactive track, pill border)': (
+      'outline/surface (inactive track, pill border, unselected dot)': (
         scheme.outline,
         scheme.surface,
       ),
@@ -93,6 +93,11 @@ void main() {
       'onSurfaceVariant/surfaceContainerLow (drag handle)': (
         scheme.onSurfaceVariant,
         scheme.surfaceContainerLow,
+      ),
+      'primary/surface (selected dot)': (scheme.primary, scheme.surface),
+      'primary/surfaceContainerHigh (Stop icon)': (
+        scheme.primary,
+        scheme.surfaceContainerHigh,
       ),
     }, 3.0);
   });

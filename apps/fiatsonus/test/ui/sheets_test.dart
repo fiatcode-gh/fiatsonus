@@ -478,7 +478,22 @@ void main() {
 
     expect(app.rig.engine.ops, isEmpty);
     expect(_text(tester, 'status'), 'Ready');
-    expect(_tile(tester, 'soundscape-ocean').selected, isTrue);
+    expect(
+      tester
+          .widget<Semantics>(
+            find.ancestor(
+              of: _key('soundscape-ocean'),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Semantics &&
+                    w.properties.identifier == 'soundscape-ocean',
+              ),
+            ),
+          )
+          .properties
+          .selected,
+      isTrue,
+    );
     expect(_text(tester, 'timerEnd'), 'Starts with playback');
     await app.openAdjust(tester);
     expect(_slider(tester, 'depth').value, 0.9);
@@ -495,6 +510,9 @@ void main() {
 
     for (final id in soundscapeIds) {
       app.settings.selectSoundscape(id);
+      await tester.pump();
+      // At 2.0× the main screen scrolls: bring the pill into view first.
+      await tester.ensureVisible(_key('openAdjust'));
       await tester.pump();
       await app.openAdjust(tester);
 
@@ -524,6 +542,8 @@ void main() {
       await _back(tester);
     }
 
+    await tester.ensureVisible(_key('openTimer'));
+    await tester.pump();
     await app.openTimer(tester);
     expect(tester.takeException(), isNull);
     for (final identifier in _timerKeys) {

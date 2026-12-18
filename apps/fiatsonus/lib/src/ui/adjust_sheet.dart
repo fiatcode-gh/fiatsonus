@@ -22,6 +22,7 @@ final class AdjustSheet extends StatelessWidget {
     listenable: settings,
     builder: (context, _) => AppSheetBody(
       title: soundscapeName(settings.soundscapeId),
+      titleStyle: Theme.of(context).textTheme.headlineMedium,
       action: Semantics(
         container: true,
         identifier: 'resetParams',

@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The app's only theme: night and amber, set in Inter. Colours, text
-/// styles, spacing and sizes live here and nowhere else in `ui/`.
+/// The app's only theme: night and amber, set in Inter with soundscape
+/// names in Instrument Serif. Colours, text styles, spacing and sizes live
+/// here and nowhere else in `ui/`.
 ThemeData buildAppTheme() {
   const scheme = ColorScheme(
     brightness: Brightness.dark,
@@ -49,6 +50,20 @@ ThemeData buildAppTheme() {
   );
   final type = base.textTheme;
   final textTheme = type.copyWith(
+    displayLarge: type.displayLarge!.copyWith(
+      fontFamily: 'Instrument Serif',
+      fontSize: 72,
+      fontWeight: FontWeight.w400,
+      height: 1.15,
+      letterSpacing: -0.5,
+    ),
+    headlineMedium: type.headlineMedium!.copyWith(
+      fontFamily: 'Instrument Serif',
+      fontSize: 32,
+      fontWeight: FontWeight.w400,
+      height: 1.2,
+      letterSpacing: 0,
+    ),
     titleLarge: type.titleLarge!.copyWith(
       fontSize: 20,
       fontWeight: FontWeight.w600,
@@ -79,6 +94,18 @@ ThemeData buildAppTheme() {
       height: 16 / 12,
       letterSpacing: 0.6,
     ),
+    labelSmall: type.labelSmall!.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      height: 16 / 12,
+      letterSpacing: 2.0,
+    ),
+    bodyLarge: type.bodyLarge!.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+      height: 1.5,
+      letterSpacing: 0,
+    ),
     bodyMedium: type.bodyMedium!.copyWith(
       fontSize: 14,
       fontWeight: FontWeight.w400,
@@ -95,7 +122,7 @@ ThemeData buildAppTheme() {
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      titleSpacing: AppSpace.m,
+      titleSpacing: AppSpace.l,
       toolbarHeight: AppSize.appBar,
       titleTextStyle: textTheme.titleLarge,
     ),
@@ -165,8 +192,22 @@ abstract final class AppSize {
   /// The height of an app bar.
   static const double appBar = 56;
 
-  /// The height of the pinned Play/Stop button.
+  /// The height of the debug page's stadium Play/Stop button.
   static const double playButton = 64;
+
+  /// The diameter of the main screen's round Play/Stop and its icon size.
+  static const double playRound = 96;
+  static const double playIcon = 44;
+
+  /// A page dot's tap target, its diameter and the selected dot's width.
+  static const double dotTarget = 48;
+  static const double dot = 8;
+  static const double dotSelectedWidth = 24;
+
+  /// The hero's gaps: eyebrow to hero, name to description, hero to dots.
+  static const double heroTopGap = 12;
+  static const double heroNameGap = 8;
+  static const double heroDotsGap = 8;
 
   /// The width of a slider's label column.
   static const double paramLabel = 104;
@@ -178,25 +219,20 @@ abstract final class AppSize {
   static const double lockupWidth = 175;
   static const double lockupHeight = 18;
 
-  /// The minimum heights of a soundscape tile and a timer choice.
-  static const double tileHeight = 52;
+  /// The minimum height of a timer choice.
   static const double chipHeight = 48;
 
-  /// The narrowest a soundscape tile and a timer choice get at 1.0× text.
-  static const double tileMinWidth = 112;
+  /// The narrowest a timer choice gets at 1.0× text.
   static const double chipMinWidth = 80;
 
-  /// The corner radius of a tile or choice.
+  /// The corner radius of a choice.
   static const double tileRadius = 12;
 
-  /// The width of the selected tile's border.
+  /// The width of the selected choice's border.
   static const double selectedBorder = 1.5;
 
-  /// The diameter of the selected tile's seed dot.
+  /// The diameter of the selected choice's seed dot.
   static const double seedDot = 6;
-
-  /// The diameter of the status line's playing dot.
-  static const double playingDot = 8;
 
   /// The top corner radius of a bottom sheet.
   static const double sheetRadius = 28;
@@ -240,6 +276,12 @@ abstract final class AppWave {
 abstract final class AppMotion {
   /// The seed wave's blend between its idle and playing looks.
   static const Duration settle = Duration(milliseconds: 600);
+
+  /// The hero's page change on a dot tap or another programmatic change.
+  static const Duration page = Duration(milliseconds: 350);
+
+  /// The curve of [page].
+  static const Curve emphasized = Curves.easeInOutCubic;
 
   /// [duration], or zero when the platform asks for reduced motion.
   static Duration of(BuildContext context, Duration duration) =>
