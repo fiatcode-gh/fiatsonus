@@ -133,6 +133,25 @@ check was not needed, because the app changed only by Forest's name. The
 waterfall's render digests and Ocean's and Stream's render hashes are
 unchanged. See [docs/decisions/forest.md](docs/decisions/forest.md).
 
+Unit 7 (city): the fifth soundscape, City, a distant city at night: a low
+traffic rumble that rises and falls in slow waves, a quiet city hum that
+swells and fades, and now and then a car, a motorbike or a bus passing on
+one of two or three fixed roads, sweeping across with a pitch drop as it
+passes; shaped by Traffic, Distance and Time of night. There are no horns
+and no air-brake hiss: the hiss was built, made audible, heard as a stick
+hitting a thin can, and dropped. The user picked by ear on the phone
+speaker the engine of detuned sawtooth tones under a low-pass, the
+design doc's tire band and the swelling hum, accepted the balance with no
+change, and signed City off on the release build. Measured: the full mix
+at −20.028 LUFS (48 kHz) as the mean of seeds 1 to 10. On the vivo I2219,
+City's rendering takes 10.05 % of real time over 10 minutes with the
+screen off, against the 20 % limit, with zero underruns; the City chip is
+reached by swiping the picker row; two switches while playing with zero
+underruns. The settings, notification-stop, stop-loop and timer checks
+were not needed, because the app changed only by City's name. The
+waterfall's render digests and Ocean's, Stream's and Forest's render
+hashes are unchanged. See [docs/decisions/city.md](docs/decisions/city.md).
+
 ## Layout
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
