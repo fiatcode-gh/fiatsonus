@@ -49,6 +49,7 @@ Future<void> main() async {
       androidNotificationChannelName: 'Playback',
       androidStopForegroundOnPause: true,
       androidResumeOnClick: false,
+      androidNotificationIcon: 'drawable/ic_stat_fiatsonus',
     ),
   );
   final controller = SettingsController(

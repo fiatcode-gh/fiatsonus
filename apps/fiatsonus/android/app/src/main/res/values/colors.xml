@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's night background, shared by the launcher icon and the launch screens -->
+    <color name="night">#FF14161C</color>
+</resources>
