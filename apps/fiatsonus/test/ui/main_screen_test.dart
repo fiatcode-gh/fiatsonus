@@ -5,6 +5,7 @@ import 'package:fiatsonus/src/playback/soundscape_names.dart';
 import 'package:fiatsonus/src/settings/settings.dart';
 import 'package:fiatsonus/src/settings/settings_controller.dart';
 import 'package:fiatsonus/src/ui/app.dart';
+import 'package:fiatsonus/src/ui/choice_grid.dart';
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/semantics.dart';
@@ -80,32 +81,57 @@ Map<String, List<ParamSpec>> _realCatalog() => {
   for (final id in soundscapeIds) id: createSoundscape(id)!.params,
 };
 
-/// Scrolls the picker row until the chip of soundscape [id] is on screen.
-Future<void> _revealChip(WidgetTester tester, String id) async {
-  await tester.ensureVisible(_key('soundscape-$id'));
-  await tester.pumpAndSettle();
-  expect(_key('soundscape-$id').hitTestable(), findsOneWidget);
-}
-
 Finder _key(String key) => find.byKey(Key(key));
 
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(_key(key)).data!;
 
-ChoiceChip _chip(WidgetTester tester, String key) =>
-    tester.widget<ChoiceChip>(_key(key));
+ChoiceTile _tile(WidgetTester tester, String key) =>
+    tester.widget<ChoiceTile>(_key(key));
 
 Slider _slider(WidgetTester tester, String id) =>
     tester.widget<Slider>(_key('param-$id'));
 
-/// The main screen's vertical scrollable (the picker row is a horizontal one).
-ScrollPosition _bodyScroll(WidgetTester tester) => tester
-    .state<ScrollableState>(
-      find.byWidgetPredicate(
-        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-      ),
-    )
-    .position;
+final Finder _bodyScrollable = find.byWidgetPredicate(
+  (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+);
+
+/// The main screen's vertical scroll position.
+ScrollPosition _bodyScroll(WidgetTester tester) =>
+    tester.state<ScrollableState>(_bodyScrollable).position;
+
+/// Expects the cells under [keys] in rows of [perRow], in order row-major,
+/// every cell of equal width and every row's cells on one top.
+void _expectRows(WidgetTester tester, List<String> keys, int perRow) {
+  final rects = [for (final key in keys) tester.getRect(_key(key))];
+  for (final (i, rect) in rects.indexed) {
+    final key = keys[i];
+    expect(rect.width, moreOrLessEquals(rects.first.width), reason: key);
+    final rowStart = rects[i - i % perRow];
+    expect(rect.top, rowStart.top, reason: '$key row ${i ~/ perRow}');
+    if (i % perRow > 0) {
+      expect(rect.left, greaterThan(rects[i - 1].right), reason: key);
+    } else if (i > 0) {
+      expect(rect.top, greaterThan(rects[i - 1].bottom), reason: key);
+      expect(rect.left, rects.first.left, reason: key);
+    }
+  }
+}
+
+/// A 393 × 500 dp view at 2.0× text, where the tiles sit below the fold.
+Future<void> _pumpShortTall(WidgetTester tester, _App app) async {
+  tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  await app.pump(tester, size: const Size(1080, 1375));
+}
+
+/// Expects the cell under [key] to lie inside the vertical scrollable.
+void _expectInScrollView(WidgetTester tester, String key) {
+  final view = tester.getRect(_bodyScrollable);
+  final rect = tester.getRect(_key(key));
+  expect(rect.top, greaterThanOrEqualTo(view.top), reason: key);
+  expect(rect.bottom, lessThanOrEqualTo(view.bottom), reason: key);
+}
 
 Iterable<String> _keysWithPrefix(String prefix) => find
     .byWidgetPredicate(
@@ -144,8 +170,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(_chip(tester, 'soundscape-waterfall').selected, isTrue);
-      expect(_chip(tester, 'soundscape-ocean').selected, isFalse);
+      expect(_tile(tester, 'soundscape-waterfall').selected, isTrue);
+      expect(_tile(tester, 'soundscape-ocean').selected, isFalse);
       expect(find.text(_hint), findsNothing);
     });
 
@@ -159,7 +185,7 @@ void main() {
       await tester.pump();
 
       expect(app.settings.soundscapeId, 'ocean');
-      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+      expect(_tile(tester, 'soundscape-ocean').selected, isTrue);
       expect(_keysWithPrefix('param-'), ['param-depth']);
       expect(find.text('Depth'), findsOneWidget);
       expect(_slider(tester, 'depth').value, 0.3);
@@ -173,7 +199,7 @@ void main() {
 
       await app.play(tester);
       for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
-        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
+        expect(_tile(tester, key).onTap, isNotNull, reason: key);
       }
       expect(find.text(_hint), findsNothing);
 
@@ -181,7 +207,7 @@ void main() {
       await tester.pump();
       expect(app.rig.phase.name, 'stopping');
       for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
-        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
+        expect(_tile(tester, key).onTap, isNotNull, reason: key);
       }
       expect(find.text(_hint), findsNothing);
     });
@@ -196,7 +222,7 @@ void main() {
       await tester.tap(_key('soundscape-ocean'));
       await tester.pump();
 
-      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+      expect(_tile(tester, 'soundscape-ocean').selected, isTrue);
       expect(_keysWithPrefix('param-'), ['param-depth']);
       expect(_text(tester, 'status'), 'Playing');
       final calls = app.rig.engine.calls;
@@ -221,17 +247,102 @@ void main() {
       ]);
     });
 
-    testWidgets('the Forest chip is reached by scrolling the picker and '
-        'selects Forest', (tester) async {
+    testWidgets('all five soundscape tiles are on screen at 393 × 780 '
+        'without scrolling', (tester) async {
       final app = _App(catalog: _realCatalog());
       await app.pump(tester);
 
-      await _revealChip(tester, 'forest');
+      final keys = [for (final id in soundscapeIds) 'soundscape-$id'];
+      for (final key in keys) {
+        expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+        final rect = tester.getRect(_key(key));
+        expect(rect.left, greaterThanOrEqualTo(0), reason: key);
+        expect(rect.right, lessThanOrEqualTo(393), reason: key);
+      }
+      _expectRows(tester, keys, 3);
+      expect(_bodyScroll(tester).pixels, 0);
+    });
+
+    testWidgets('a tile is one TalkBack node with its name and state', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+
+      for (final (key, label) in [
+        ('soundscape-ocean', 'Ocean'),
+        ('timer-30', '30 minutes'),
+      ]) {
+        final node = tester.getSemantics(_key(key));
+        expect(node.identifier, key);
+        expect(
+          node,
+          isSemantics(
+            label: label,
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: false,
+            hasTapAction: true,
+          ),
+          reason: key,
+        );
+        await tester.tap(_key(key));
+        await tester.pump();
+        expect(
+          tester.getSemantics(_key(key)),
+          isSemantics(label: label, isSelected: true),
+          reason: key,
+        );
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('the selected tile is brought into view at launch when the '
+        'screen scrolls', (tester) async {
+      final app = _App(
+        catalog: _realCatalog(),
+        stored: '{"v":1,"soundscape":"city","timerMinutes":0,"params":{}}',
+      );
+      await _pumpShortTall(tester, app);
+      await tester.pump();
+      await tester.pump();
+
+      expect(_bodyScroll(tester).pixels, greaterThan(0));
+      _expectInScrollView(tester, 'soundscape-city');
+    });
+
+    testWidgets('a selection change brings the tile into view', (tester) async {
+      final app = _App(
+        catalog: _realCatalog(),
+        stored: '{"v":1,"soundscape":"city","timerMinutes":0,"params":{}}',
+      );
+      await _pumpShortTall(tester, app);
+      await tester.pump();
+      final position = _bodyScroll(tester);
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      expect(
+        tester.getRect(_key('soundscape-waterfall')).bottom,
+        lessThan(tester.getRect(_bodyScrollable).top),
+      );
+
+      app.settings.selectSoundscape('waterfall');
+      await tester.pump();
+      await tester.pump();
+
+      _expectInScrollView(tester, 'soundscape-waterfall');
+    });
+
+    testWidgets('tapping Forest selects Forest', (tester) async {
+      final app = _App(catalog: _realCatalog());
+      await app.pump(tester);
+
       await tester.tap(_key('soundscape-forest'));
       await tester.pump();
 
       expect(app.settings.soundscapeId, 'forest');
-      expect(_chip(tester, 'soundscape-forest').selected, isTrue);
+      expect(_tile(tester, 'soundscape-forest').selected, isTrue);
       expect(_keysWithPrefix('param-'), [
         'param-insects',
         'param-warmth',
@@ -253,7 +364,6 @@ void main() {
       await app.pump(tester);
       await app.play(tester);
 
-      await _revealChip(tester, 'forest');
       await tester.tap(_key('soundscape-forest'));
       await tester.pump();
 
@@ -265,22 +375,15 @@ void main() {
       ]);
     });
 
-    testWidgets('the City chip is reached by scrolling the picker and '
-        'selects City', (tester) async {
+    testWidgets('tapping City selects City', (tester) async {
       final app = _App(catalog: _realCatalog());
       await app.pump(tester);
 
-      // Before the scroll the last chip of the row lies past the 393 dp
-      // view's right edge, so a tap at its centre would miss it.
-      expect(tester.getRect(_key('soundscape-city')).right, greaterThan(393));
-      expect(_key('soundscape-city').hitTestable(), findsNothing);
-
-      await _revealChip(tester, 'city');
       await tester.tap(_key('soundscape-city'));
       await tester.pump();
 
       expect(app.settings.soundscapeId, 'city');
-      expect(_chip(tester, 'soundscape-city').selected, isTrue);
+      expect(_tile(tester, 'soundscape-city').selected, isTrue);
       expect(_keysWithPrefix('param-'), [
         'param-traffic',
         'param-distance',
@@ -300,7 +403,6 @@ void main() {
       await app.pump(tester);
       await app.play(tester);
 
-      await _revealChip(tester, 'city');
       await tester.tap(_key('soundscape-city'));
       await tester.pump();
 
@@ -459,7 +561,18 @@ void main() {
   });
 
   group('sleep timer', () {
-    testWidgets('8 chips in order with their labels and spoken labels', (
+    testWidgets('the eight timer choices sit in two rows of four', (
+      tester,
+    ) async {
+      final app = _App();
+      await app.pump(tester);
+
+      _expectRows(tester, [
+        for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
+      ], 4);
+    });
+
+    testWidgets('8 choices in order with their labels and spoken labels', (
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
@@ -488,12 +601,12 @@ void main() {
             at.dy > previous.dy ||
                 (at.dy == previous.dy && at.dx > previous.dx),
             isTrue,
-            reason: '$key comes after the chip before it',
+            reason: '$key comes after the choice before it',
           );
         }
         previous = at;
       }
-      expect(_chip(tester, 'timer-0').selected, isTrue);
+      expect(_tile(tester, 'timer-0').selected, isTrue);
       expect(_key('timerEnd'), findsNothing);
       semantics.dispose();
     });
@@ -507,7 +620,7 @@ void main() {
 
       await tester.tap(_key('timer-30'));
       await tester.pump();
-      expect(_chip(tester, 'timer-30').selected, isTrue);
+      expect(_tile(tester, 'timer-30').selected, isTrue);
       expect(_text(tester, 'timerEnd'), 'Starts with playback');
       expect(app.store.writes, hasLength(1));
 
@@ -540,7 +653,7 @@ void main() {
       expect(app.rig.handler.sleepTimerEnd.value, isNull);
     });
 
-    testWidgets('tapping the selected chip sets it again', (tester) async {
+    testWidgets('tapping the selected choice sets it again', (tester) async {
       final app = _App();
       await app.pump(tester);
       await tester.tap(_key('timer-15'));
@@ -548,7 +661,7 @@ void main() {
 
       await tester.tap(_key('timer-15'));
       await tester.pump();
-      expect(_chip(tester, 'timer-15').selected, isTrue);
+      expect(_tile(tester, 'timer-15').selected, isTrue);
       expect(app.store.writes, hasLength(2));
     });
   });
@@ -580,7 +693,7 @@ void main() {
 
     expect(app.rig.engine.ops, isEmpty);
     expect(_text(tester, 'status'), 'Ready');
-    expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
+    expect(_tile(tester, 'soundscape-ocean').selected, isTrue);
     expect(_slider(tester, 'depth').value, 0.9);
     expect(_text(tester, 'timerEnd'), 'Starts with playback');
   });
@@ -736,28 +849,6 @@ void main() {
     expect(_key('playingIndicator'), findsNothing);
   });
 
-  testWidgets('the soundscape picker keeps every real soundscape on one row', (
-    tester,
-  ) async {
-    final app = _App(
-      catalog: {
-        for (final id in soundscapeIds) id: createSoundscape(id)!.params,
-      },
-    );
-    await app.pump(tester);
-
-    final firstTop = tester
-        .getTopLeft(_key('soundscape-${soundscapeIds.first}'))
-        .dy;
-    for (final id in soundscapeIds) {
-      expect(
-        tester.getTopLeft(_key('soundscape-$id')).dy,
-        firstTop,
-        reason: id,
-      );
-    }
-  });
-
   group('accessibility', () {
     Future<void> expectGuidelines(WidgetTester tester) async {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
@@ -809,7 +900,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('every real soundscape chip and City slider identifier is in '
+    testWidgets('every real soundscape tile and City slider identifier is in '
         'the semantics tree', (tester) async {
       final semantics = tester.ensureSemantics();
       final app = _App(catalog: _realCatalog());

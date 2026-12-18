@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../playback/playback_handler.dart';
@@ -5,6 +7,7 @@ import '../playback/sleep_timer.dart';
 import '../playback/soundscape_names.dart';
 import '../settings/settings_controller.dart';
 import 'app_theme.dart';
+import 'choice_grid.dart';
 import 'debug_page.dart';
 import 'play_stop_button.dart';
 
@@ -31,6 +34,57 @@ final class MainScreen extends StatefulWidget {
 final class _MainScreenState extends State<MainScreen> {
   PlaybackHandler get _handler => widget.handler;
   SettingsController get _settings => widget.settings;
+
+  /// One key per soundscape, so the selected tile can be scrolled to.
+  late final Map<String, GlobalKey> _tileKeys = {
+    for (final id in widget.settings.catalog.keys)
+      id: GlobalKey(debugLabel: 'tile-$id'),
+  };
+
+  /// The soundscape whose tile was last scheduled to be brought into view.
+  String? _revealedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _settings.addListener(_onSettings);
+    _scheduleReveal();
+  }
+
+  @override
+  void dispose() {
+    _settings.removeListener(_onSettings);
+    super.dispose();
+  }
+
+  void _onSettings() {
+    if (_settings.soundscapeId != _revealedId) _scheduleReveal();
+  }
+
+  void _scheduleReveal() {
+    _revealedId = _settings.soundscapeId;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+  }
+
+  /// Scrolls the body so the selected tile is wholly in view, its top edge
+  /// winning when the tile is taller than the view.
+  void _reveal() {
+    if (!mounted) return;
+    final tile = _tileKeys[_revealedId]?.currentContext;
+    if (tile == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        tile,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+    unawaited(
+      Scrollable.ensureVisible(
+        tile,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ),
+    );
+  }
 
   void _openDebugPage() => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -84,7 +138,7 @@ final class _MainScreenState extends State<MainScreen> {
           children: [
             const _SectionLabel('Soundscape'),
             const SizedBox(height: AppSpace.s),
-            _soundscapeRow(),
+            _soundscapeTiles(),
             const SizedBox(height: AppSpace.m),
             const _SectionLabel('Sleep timer'),
             const SizedBox(height: AppSpace.s),
@@ -123,46 +177,39 @@ final class _MainScreenState extends State<MainScreen> {
     ),
   );
 
-  Widget _soundscapeRow() => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      spacing: AppSpace.s,
-      children: [
-        for (final id in _settings.catalog.keys)
-          Semantics(
-            container: true,
+  Widget _soundscapeTiles() => ChoiceGrid(
+    minCellWidth: AppSize.tileMinWidth,
+    fontSize: Theme.of(context).textTheme.titleSmall!.fontSize!,
+    children: [
+      for (final id in _settings.catalog.keys)
+        KeyedSubtree(
+          key: _tileKeys[id],
+          child: ChoiceTile(
+            key: Key('soundscape-$id'),
             identifier: 'soundscape-$id',
-            child: ChoiceChip(
-              key: Key('soundscape-$id'),
-              showCheckmark: false,
-              label: Text(soundscapeName(id)),
-              selected: id == _settings.soundscapeId,
-              onSelected: (_) => _settings.selectSoundscape(id),
-            ),
+            label: soundscapeName(id),
+            selected: id == _settings.soundscapeId,
+            onTap: () => _settings.selectSoundscape(id),
+            prominent: true,
           ),
-      ],
-    ),
+        ),
+    ],
   );
 
   Widget _timerChoices() {
     final choice = _handler.sleepTimer.value;
-    return Wrap(
-      spacing: AppSpace.s,
+    return ChoiceGrid(
+      minCellWidth: AppSize.chipMinWidth,
+      fontSize: Theme.of(context).textTheme.labelLarge!.fontSize!,
       children: [
         for (final c in kSleepTimerChoices)
-          Semantics(
-            container: true,
+          ChoiceTile(
+            key: Key('timer-${c.inMinutes}'),
             identifier: 'timer-${c.inMinutes}',
-            child: ChoiceChip(
-              key: Key('timer-${c.inMinutes}'),
-              showCheckmark: false,
-              label: Text(
-                sleepTimerLabel(c),
-                semanticsLabel: sleepTimerSemanticsLabel(c),
-              ),
-              selected: c == choice,
-              onSelected: (_) => _settings.setSleepTimer(c),
-            ),
+            label: sleepTimerLabel(c),
+            semanticsLabel: sleepTimerSemanticsLabel(c),
+            selected: c == choice,
+            onTap: () => _settings.setSleepTimer(c),
           ),
       ],
     );

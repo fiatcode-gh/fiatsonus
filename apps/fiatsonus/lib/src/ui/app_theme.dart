@@ -151,6 +151,23 @@ abstract final class AppSize {
   static const double lockupWidth = 175;
   static const double lockupHeight = 18;
 
+  /// The minimum heights of a soundscape tile and a timer choice.
+  static const double tileHeight = 52;
+  static const double chipHeight = 48;
+
+  /// The narrowest a soundscape tile and a timer choice get at 1.0× text.
+  static const double tileMinWidth = 112;
+  static const double chipMinWidth = 80;
+
+  /// The corner radius of a tile or choice.
+  static const double tileRadius = 12;
+
+  /// The width of the selected tile's border.
+  static const double selectedBorder = 1.5;
+
+  /// The diameter of the selected tile's seed dot.
+  static const double seedDot = 6;
+
   /// The diameter of the status line's playing dot.
   static const double playingDot = 8;
 
