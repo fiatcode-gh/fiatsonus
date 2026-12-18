@@ -142,5 +142,18 @@ abstract final class AppSize {
   static const double playButton = 64;
 
   /// The width of a slider's label column.
-  static const double paramLabel = 88;
+  static const double paramLabel = 104;
+
+  /// The effective text scale above which a slider's label moves above it.
+  static const double paramStackTextScale = 1.3;
+
+  /// The header lockup's ink box (the 1× PNG's size).
+  static const double lockupWidth = 175;
+  static const double lockupHeight = 18;
+
+  /// The diameter of the status line's playing dot.
+  static const double playingDot = 8;
+
+  /// The most lines the status error takes before it ellipsizes.
+  static const int statusErrorLines = 3;
 }

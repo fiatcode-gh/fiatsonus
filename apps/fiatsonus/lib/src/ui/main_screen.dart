@@ -9,8 +9,8 @@ import 'debug_page.dart';
 import 'play_stop_button.dart';
 
 /// The app's screen: soundscape picker, sleep timer, sliders and reset in
-/// one list, with the status line and Play/Stop pinned at the bottom.
-final class MainScreen extends StatelessWidget {
+/// one scroll body, with the status line and Play/Stop pinned at the bottom.
+final class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
     required this.handler,
@@ -24,146 +24,171 @@ final class MainScreen extends StatelessWidget {
   final int sampleRate;
   final String sinkId;
 
-  void _openDebugPage(BuildContext context) => Navigator.of(context).push(
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+final class _MainScreenState extends State<MainScreen> {
+  PlaybackHandler get _handler => widget.handler;
+  SettingsController get _settings => widget.settings;
+
+  void _openDebugPage() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          DebugPage(handler: handler, sampleRate: sampleRate, sinkId: sinkId),
+      builder: (_) => DebugPage(
+        handler: _handler,
+        sampleRate: widget.sampleRate,
+        sinkId: widget.sinkId,
+      ),
     ),
   );
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: GestureDetector(
-        key: const Key('appTitle'),
-        behavior: HitTestBehavior.opaque,
-        onLongPress: () => _openDebugPage(context),
-        child: const SizedBox(
-          height: kToolbarHeight,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text('fiatsonus'),
+      // One node: the lockup's label names the long-press target.
+      title: MergeSemantics(
+        child: GestureDetector(
+          key: const Key('appTitle'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: _openDebugPage,
+          child: SizedBox(
+            height: AppSize.appBar,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Image.asset(
+                'assets/brand/lockup_on_dark.png',
+                width: AppSize.lockupWidth,
+                height: AppSize.lockupHeight,
+                semanticLabel: 'fiatsonus',
+              ),
+            ),
           ),
         ),
       ),
     ),
     body: ListenableBuilder(
       listenable: Listenable.merge([
-        settings,
-        handler.phase,
-        handler.sleepTimer,
-        handler.sleepTimerEnd,
+        _settings,
+        _handler.phase,
+        _handler.sleepTimer,
       ]),
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(AppSpace.m),
-        children: [
-          ..._soundscapeSection(),
-          const SizedBox(height: AppSpace.m),
-          ..._timerSection(context),
-          const SizedBox(height: AppSpace.m),
-          for (final spec in settings.params)
-            _ParamSlider(
-              id: spec.id,
-              label: spec.label,
-              value: settings.value(spec.id),
-              settings: settings,
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              container: true,
-              identifier: 'resetParams',
-              child: TextButton(
-                key: const Key('resetParams'),
-                onPressed: settings.resetParams,
-                child: const Text('Reset to defaults'),
+      builder: (context, _) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.m,
+          AppSpace.s,
+          AppSpace.m,
+          0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _SectionLabel('Soundscape'),
+            const SizedBox(height: AppSpace.s),
+            _soundscapeRow(),
+            const SizedBox(height: AppSpace.m),
+            const _SectionLabel('Sleep timer'),
+            const SizedBox(height: AppSpace.s),
+            _timerChoices(),
+            const SizedBox(height: AppSpace.m),
+            _slidersHeader(),
+            for (final spec in _settings.params)
+              _ParamSlider(
+                id: spec.id,
+                label: spec.label,
+                value: _settings.value(spec.id),
+                settings: _settings,
               ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
     bottomNavigationBar: SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.m),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.m,
+          AppSpace.s,
+          AppSpace.m,
+          AppSpace.m,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _StatusLine(handler: handler),
+            _StatusLine(handler: _handler),
             const SizedBox(height: AppSpace.s),
-            PlayStopButton(handler: handler),
+            PlayStopButton(handler: _handler),
           ],
         ),
       ),
     ),
   );
 
-  List<Widget> _soundscapeSection() => [
-    const _SectionLabel('Soundscape'),
-    SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        spacing: AppSpace.s,
-        children: [
-          for (final id in settings.catalog.keys)
-            Semantics(
-              container: true,
-              identifier: 'soundscape-$id',
-              child: ChoiceChip(
-                key: Key('soundscape-$id'),
-                showCheckmark: false,
-                label: Text(soundscapeName(id)),
-                selected: id == settings.soundscapeId,
-                onSelected: (_) => settings.selectSoundscape(id),
-              ),
+  Widget _soundscapeRow() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      spacing: AppSpace.s,
+      children: [
+        for (final id in _settings.catalog.keys)
+          Semantics(
+            container: true,
+            identifier: 'soundscape-$id',
+            child: ChoiceChip(
+              key: Key('soundscape-$id'),
+              showCheckmark: false,
+              label: Text(soundscapeName(id)),
+              selected: id == _settings.soundscapeId,
+              onSelected: (_) => _settings.selectSoundscape(id),
             ),
-        ],
-      ),
+          ),
+      ],
     ),
-  ];
+  );
 
-  List<Widget> _timerSection(BuildContext context) {
-    final choice = handler.sleepTimer.value;
-    final end = handler.sleepTimerEnd.value;
-    final endText = end != null
-        ? 'Ends at ${formatClockTime(end, use24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}'
-        : choice != Duration.zero
-        ? 'Starts with playback'
-        : null;
-    return [
-      const _SectionLabel('Sleep timer'),
-      Wrap(
-        spacing: AppSpace.s,
-        children: [
-          for (final c in kSleepTimerChoices)
-            Semantics(
-              container: true,
-              identifier: 'timer-${c.inMinutes}',
-              child: ChoiceChip(
-                key: Key('timer-${c.inMinutes}'),
-                showCheckmark: false,
-                label: Text(
-                  sleepTimerLabel(c),
-                  semanticsLabel: sleepTimerSemanticsLabel(c),
-                ),
-                selected: c == choice,
-                onSelected: (_) => settings.setSleepTimer(c),
+  Widget _timerChoices() {
+    final choice = _handler.sleepTimer.value;
+    return Wrap(
+      spacing: AppSpace.s,
+      children: [
+        for (final c in kSleepTimerChoices)
+          Semantics(
+            container: true,
+            identifier: 'timer-${c.inMinutes}',
+            child: ChoiceChip(
+              key: Key('timer-${c.inMinutes}'),
+              showCheckmark: false,
+              label: Text(
+                sleepTimerLabel(c),
+                semanticsLabel: sleepTimerSemanticsLabel(c),
               ),
+              selected: c == choice,
+              onSelected: (_) => _settings.setSleepTimer(c),
             ),
-        ],
-      ),
-      if (endText != null)
-        _Note(
-          endText,
-          textKey: const Key('timerEnd'),
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-    ];
+          ),
+      ],
+    );
   }
+
+  /// The selected soundscape's name over its sliders, with Reset beside it.
+  Widget _slidersHeader() => SizedBox(
+    height: 48,
+    child: Row(
+      children: [
+        Expanded(child: _SectionLabel(soundscapeName(_settings.soundscapeId))),
+        Semantics(
+          container: true,
+          identifier: 'resetParams',
+          child: TextButton(
+            key: const Key('resetParams'),
+            onPressed: _settings.resetParams,
+            child: const Text('Reset to defaults'),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
-/// A section heading in the list.
+/// A section heading on the main screen.
 final class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
@@ -172,41 +197,20 @@ final class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.xs),
+    return Semantics(
+      header: true,
       child: Text(
         text,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );
   }
 }
 
-/// A secondary line under a group of chips; [textKey] goes on its `Text`.
-final class _Note extends StatelessWidget {
-  const _Note(this.text, {this.textKey, required this.style});
-
-  final String text;
-  final Key? textKey;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpace.xs),
-    child: Text(
-      text,
-      key: textKey,
-      style: style?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-}
-
 /// One param: its visible label beside a slider that plays live and is
-/// written when the change ends.
+/// written when the change ends; above the slider at large text scales.
 final class _ParamSlider extends StatelessWidget {
   const _ParamSlider({
     required this.id,
@@ -221,67 +225,116 @@ final class _ParamSlider extends StatelessWidget {
   final SettingsController settings;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SizedBox(
-        width: AppSize.paramLabel,
-        child: ExcludeSemantics(child: Text(label)),
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final text = ExcludeSemantics(
+      child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+    );
+    final slider = Semantics(
+      container: true,
+      identifier: 'param-$id',
+      child: Slider(
+        key: Key('param-$id'),
+        value: value,
+        label: label,
+        semanticFormatterCallback: (v) => '${(v * 100).round()} %',
+        onChanged: (v) => settings.setParam(id, v),
+        onChangeEnd: (_) => settings.commitParams(),
       ),
-      Expanded(
-        child: Semantics(
-          container: true,
-          identifier: 'param-$id',
-          child: Slider(
-            key: Key('param-$id'),
-            value: value,
-            label: label,
-            semanticFormatterCallback: (v) => '${(v * 100).round()} %',
-            onChanged: (v) => settings.setParam(id, v),
-            onChangeEnd: (_) => settings.commitParams(),
-          ),
-        ),
-      ),
-    ],
-  );
+    );
+    if (scale > AppSize.paramStackTextScale) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [text, slider],
+      );
+    }
+    return Row(
+      children: [
+        SizedBox(width: AppSize.paramLabel, child: text),
+        Expanded(child: slider),
+      ],
+    );
+  }
 }
 
-/// The playback state in words, and the last error when there is one.
+/// The playback state in words, a dot while playing, the sleep timer's end
+/// when one is set, and the last error when there is one.
 final class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.handler});
 
   final PlaybackHandler handler;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ValueListenableBuilder(
-          valueListenable: handler.phase,
-          builder: (context, phase, _) => Text(
-            _statusText(phase),
-            key: const Key('status'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge,
-          ),
-        ),
-        ValueListenableBuilder(
-          valueListenable: handler.lastError,
-          builder: (context, error, _) => error == null
-              ? const SizedBox.shrink()
-              : Text(
-                  error,
-                  key: const Key('statusError'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      handler.phase,
+      handler.lastError,
+      handler.sleepTimer,
+      handler.sleepTimerEnd,
+    ]),
+    builder: (context, _) {
+      final theme = Theme.of(context);
+      final phase = handler.phase.value;
+      final error = handler.lastError.value;
+      final end = handler.sleepTimerEnd.value;
+      final endText = end != null
+          ? 'Ends at ${formatClockTime(end, use24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}'
+          : handler.sleepTimer.value != Duration.zero
+          ? 'Starts with playback'
+          : null;
+      final secondary = theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpace.s,
+            runSpacing: AppSpace.xs,
+            children: [
+              if (phase == PlaybackPhase.playing)
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    key: const Key('playingIndicator'),
+                    dimension: AppSize.playingDot,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   ),
                 ),
-        ),
-      ],
-    );
-  }
+              Text(
+                _statusText(phase),
+                key: const Key('status'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              if (endText != null) ...[
+                ExcludeSemantics(child: Text('·', style: secondary)),
+                Text(endText, key: const Key('timerEnd'), style: secondary),
+              ],
+            ],
+          ),
+          if (error != null)
+            Text(
+              error,
+              key: const Key('statusError'),
+              textAlign: TextAlign.center,
+              maxLines: AppSize.statusErrorLines,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 String _statusText(PlaybackPhase phase) => switch (phase) {

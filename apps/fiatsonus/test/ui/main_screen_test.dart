@@ -47,9 +47,13 @@ final class _App {
   late final PlaybackRig rig;
   late final SettingsController settings;
 
-  /// Pumps the app on a 393 × 780 dp view (the vivo's usable screen).
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1080, 2145);
+  /// Pumps the app on a [size] px view at 2.75 px per dp; the default is
+  /// 393 × 780 dp (the vivo's usable screen).
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(1080, 2145),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -93,6 +97,15 @@ ChoiceChip _chip(WidgetTester tester, String key) =>
 
 Slider _slider(WidgetTester tester, String id) =>
     tester.widget<Slider>(_key('param-$id'));
+
+/// The main screen's vertical scrollable (the picker row is a horizontal one).
+ScrollPosition _bodyScroll(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    )
+    .position;
 
 Iterable<String> _keysWithPrefix(String prefix) => find
     .byWidgetPredicate(
@@ -597,14 +610,14 @@ void main() {
     await app.pump(tester);
 
     for (final key in [
-      'timer-0',
-      'timer-180',
+      for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
       for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
       'resetParams',
       'playStop',
     ]) {
       expect(_key(key).hitTestable(), findsOneWidget, reason: key);
     }
+    expect(_bodyScroll(tester).maxScrollExtent, 0);
   });
 
   testWidgets('the main screen fits 393 × 780 dp for every real soundscape', (
@@ -616,19 +629,111 @@ void main() {
       },
     );
     await app.pump(tester);
+    await tester.tap(_key('timer-30'));
+    await tester.pump();
+    await app.play(tester);
 
     for (final id in soundscapeIds) {
       app.settings.selectSoundscape(id);
       await tester.pump();
 
+      expect(_text(tester, 'timerEnd'), startsWith('Ends at'), reason: id);
       for (final key in [
+        for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
         for (final spec in app.catalog[id]!) 'param-${spec.id}',
         'resetParams',
         'playStop',
       ]) {
         expect(_key(key).hitTestable(), findsOneWidget, reason: '$id $key');
       }
+      expect(_bodyScroll(tester).maxScrollExtent, 0, reason: id);
     }
+  });
+
+  testWidgets('no overflow at 2.0× text for every real soundscape', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    final app = _App(catalog: _realCatalog());
+    await app.pump(tester);
+
+    for (final id in soundscapeIds) {
+      app.settings.selectSoundscape(id);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull, reason: id);
+      for (final identifier in [
+        for (final scape in soundscapeIds) 'soundscape-$scape',
+        for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
+        for (final spec in app.catalog[id]!) 'param-${spec.id}',
+        'resetParams',
+        'playStop',
+      ]) {
+        expect(
+          find.bySemanticsIdentifier(identifier),
+          findsOneWidget,
+          reason: '$id $identifier',
+        );
+      }
+      expect(_key('playStop').hitTestable(), findsOneWidget, reason: id);
+      for (final spec in app.catalog[id]!) {
+        expect(
+          tester.getBottomLeft(find.text(spec.label)).dy,
+          lessThanOrEqualTo(tester.getTopLeft(_key('param-${spec.id}')).dy),
+          reason: '$id ${spec.label} sits above its slider',
+        );
+      }
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('at 1.0× each slider label sits beside its slider', (
+    tester,
+  ) async {
+    final app = _App();
+    await app.pump(tester);
+
+    for (final spec in _twoScapes['waterfall']!) {
+      final label = tester.getRect(find.text(spec.label));
+      final slider = tester.getRect(_key('param-${spec.id}'));
+      expect(label.right, lessThanOrEqualTo(slider.left), reason: spec.label);
+      expect(
+        label.center.dy,
+        inInclusiveRange(slider.top, slider.bottom),
+        reason: spec.label,
+      );
+    }
+  });
+
+  testWidgets('the header shows the lockup with the fiatsonus label and '
+      'keeps the long press', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = _App();
+    await app.pump(tester);
+
+    expect(find.bySemanticsLabel('fiatsonus'), findsOneWidget);
+    final title = tester.getRect(_key('appTitle'));
+    expect(title.width, greaterThanOrEqualTo(48));
+    expect(title.height, greaterThanOrEqualTo(48));
+    semantics.dispose();
+  });
+
+  testWidgets('the playing dot shows only while playing', (tester) async {
+    final app = _App();
+    await app.pump(tester);
+    expect(_key('playingIndicator'), findsNothing);
+
+    await app.play(tester);
+    expect(_key('playingIndicator'), findsOneWidget);
+
+    await tester.tap(_key('playStop'));
+    await tester.pump();
+    app.rig.engine.push(const EngineStateChanged(playing: false));
+    await tester.pump();
+    expect(app.rig.phase.name, 'idle');
+    expect(_key('playingIndicator'), findsNothing);
   });
 
   testWidgets('the soundscape picker keeps every real soundscape on one row', (
@@ -678,6 +783,9 @@ void main() {
       await tester.pump();
       await app.play(tester);
       expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
+      // Play turned into Stop: let the button's label colour finish its
+      // transition so the settled colours are judged.
+      await tester.pump(kThemeChangeDuration);
       await expectGuidelines(tester);
       semantics.dispose();
     });

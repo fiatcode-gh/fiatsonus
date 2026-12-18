@@ -15,13 +15,20 @@ final class PlayStopButton extends StatelessWidget {
     builder: (context, phase, _) {
       final on =
           phase == PlaybackPhase.playing || phase == PlaybackPhase.interrupted;
+      final scheme = Theme.of(context).colorScheme;
       return Semantics(
         container: true,
         identifier: 'playStop',
-        child: FilledButton.tonalIcon(
+        child: FilledButton.icon(
           key: const Key('playStop'),
+          style: FilledButton.styleFrom(
+            backgroundColor: on
+                ? scheme.surfaceContainerHighest
+                : scheme.primary,
+            foregroundColor: on ? scheme.onSurface : scheme.onPrimary,
+          ),
           onPressed: handler.toggle,
-          icon: Icon(on ? Icons.stop : Icons.play_arrow),
+          icon: Icon(on ? Icons.stop_rounded : Icons.play_arrow_rounded),
           label: Text(on ? 'Stop' : 'Play'),
         ),
       );
