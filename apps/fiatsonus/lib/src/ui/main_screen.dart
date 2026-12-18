@@ -6,13 +6,16 @@ import '../playback/playback_handler.dart';
 import '../playback/sleep_timer.dart';
 import '../playback/soundscape_names.dart';
 import '../settings/settings_controller.dart';
+import 'adjust_sheet.dart';
 import 'app_theme.dart';
 import 'choice_grid.dart';
 import 'debug_page.dart';
 import 'play_stop_button.dart';
+import 'timer_sheet.dart';
 
-/// The app's screen: soundscape picker, sleep timer, sliders and reset in
-/// one scroll body, with the status line and Play/Stop pinned at the bottom.
+/// The app's screen: the soundscape picker in a scroll body, with the status
+/// line, Play/Stop and the pills that open the timer and adjust sheets
+/// pinned at the bottom.
 final class MainScreen extends StatefulWidget {
   const MainScreen({
     super.key,
@@ -121,11 +124,7 @@ final class _MainScreenState extends State<MainScreen> {
       ),
     ),
     body: ListenableBuilder(
-      listenable: Listenable.merge([
-        _settings,
-        _handler.phase,
-        _handler.sleepTimer,
-      ]),
+      listenable: _settings,
       builder: (context, _) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpace.m,
@@ -139,19 +138,6 @@ final class _MainScreenState extends State<MainScreen> {
             const _SectionLabel('Soundscape'),
             const SizedBox(height: AppSpace.s),
             _soundscapeTiles(),
-            const SizedBox(height: AppSpace.m),
-            const _SectionLabel('Sleep timer'),
-            const SizedBox(height: AppSpace.s),
-            _timerChoices(),
-            const SizedBox(height: AppSpace.m),
-            _slidersHeader(),
-            for (final spec in _settings.params)
-              _ParamSlider(
-                id: spec.id,
-                label: spec.label,
-                value: _settings.value(spec.id),
-                settings: _settings,
-              ),
           ],
         ),
       ),
@@ -171,6 +157,8 @@ final class _MainScreenState extends State<MainScreen> {
             _StatusLine(handler: _handler),
             const SizedBox(height: AppSpace.s),
             PlayStopButton(handler: _handler),
+            const SizedBox(height: AppSpace.m),
+            _SheetPills(handler: _handler, settings: _settings),
           ],
         ),
       ),
@@ -195,44 +183,6 @@ final class _MainScreenState extends State<MainScreen> {
         ),
     ],
   );
-
-  Widget _timerChoices() {
-    final choice = _handler.sleepTimer.value;
-    return ChoiceGrid(
-      minCellWidth: AppSize.chipMinWidth,
-      fontSize: Theme.of(context).textTheme.labelLarge!.fontSize!,
-      children: [
-        for (final c in kSleepTimerChoices)
-          ChoiceTile(
-            key: Key('timer-${c.inMinutes}'),
-            identifier: 'timer-${c.inMinutes}',
-            label: sleepTimerLabel(c),
-            semanticsLabel: sleepTimerSemanticsLabel(c),
-            selected: c == choice,
-            onTap: () => _settings.setSleepTimer(c),
-          ),
-      ],
-    );
-  }
-
-  /// The selected soundscape's name over its sliders, with Reset beside it.
-  Widget _slidersHeader() => SizedBox(
-    height: 48,
-    child: Row(
-      children: [
-        Expanded(child: _SectionLabel(soundscapeName(_settings.soundscapeId))),
-        Semantics(
-          container: true,
-          identifier: 'resetParams',
-          child: TextButton(
-            key: const Key('resetParams'),
-            onPressed: _settings.resetParams,
-            child: const Text('Reset to defaults'),
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 /// A section heading on the main screen.
@@ -256,52 +206,48 @@ final class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// One param: its visible label beside a slider that plays live and is
-/// written when the change ends; above the slider at large text scales.
-final class _ParamSlider extends StatelessWidget {
-  const _ParamSlider({
-    required this.id,
-    required this.label,
-    required this.value,
-    required this.settings,
-  });
+/// The pills that open the sleep-timer sheet, naming the choice, and the
+/// adjust sheet.
+final class _SheetPills extends StatelessWidget {
+  const _SheetPills({required this.handler, required this.settings});
 
-  final String id;
-  final String label;
-  final double value;
+  final PlaybackHandler handler;
   final SettingsController settings;
 
   @override
-  Widget build(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final text = ExcludeSemantics(
-      child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-    );
-    final slider = Semantics(
-      container: true,
-      identifier: 'param-$id',
-      child: Slider(
-        key: Key('param-$id'),
-        value: value,
-        label: label,
-        semanticFormatterCallback: (v) => '${(v * 100).round()} %',
-        onChanged: (v) => settings.setParam(id, v),
-        onChangeEnd: (_) => settings.commitParams(),
-      ),
-    );
-    if (scale > AppSize.paramStackTextScale) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [text, slider],
-      );
-    }
-    return Row(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: handler.sleepTimer,
+    builder: (context, choice, _) => Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.s,
       children: [
-        SizedBox(width: AppSize.paramLabel, child: text),
-        Expanded(child: slider),
+        Semantics(
+          container: true,
+          identifier: 'openTimer',
+          child: OutlinedButton(
+            key: const Key('openTimer'),
+            onPressed: () =>
+                showTimerSheet(context, handler: handler, settings: settings),
+            child: Text(
+              'Sleep timer · ${sleepTimerLabel(choice)}',
+              semanticsLabel:
+                  'Sleep timer, ${sleepTimerSemanticsLabel(choice)}',
+            ),
+          ),
+        ),
+        Semantics(
+          container: true,
+          identifier: 'openAdjust',
+          child: OutlinedButton(
+            key: const Key('openAdjust'),
+            onPressed: () => showAdjustSheet(context, settings: settings),
+            child: const Text('Adjust sound'),
+          ),
+        ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// The playback state in words, a dot while playing, the sleep timer's end

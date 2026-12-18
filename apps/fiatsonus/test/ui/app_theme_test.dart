@@ -56,17 +56,44 @@ void main() {
       'onPrimary/primary': (scheme.onPrimary, scheme.primary),
       'error/surface': (scheme.error, scheme.surface),
       'error/surfaceContainer': (scheme.error, scheme.surfaceContainer),
+      'onSurface/surfaceContainerLow (sheet title, pill label)': (
+        scheme.onSurface,
+        scheme.surfaceContainerLow,
+      ),
+      'onSurfaceVariant/surfaceContainerLow (slider label)': (
+        scheme.onSurfaceVariant,
+        scheme.surfaceContainerLow,
+      ),
+      'primary/surfaceContainerLow (Reset)': (
+        scheme.primary,
+        scheme.surfaceContainerLow,
+      ),
     }, 4.5);
   });
 
   test('the non-text colour pairs reach a 3:1 contrast', () {
     expectContrast({
-      'primary/surface': (scheme.primary, scheme.surface),
-      'primary/surfaceContainerHigh': (
+      'primary/surface (selected marker)': (scheme.primary, scheme.surface),
+      'primary/surfaceContainerHigh (selected marker on a tile)': (
         scheme.primary,
         scheme.surfaceContainerHigh,
       ),
-      'outline/surface': (scheme.outline, scheme.surface),
+      'outline/surface (inactive track, pill border)': (
+        scheme.outline,
+        scheme.surface,
+      ),
+      'outline/surfaceContainerLow (inactive track in a sheet)': (
+        scheme.outline,
+        scheme.surfaceContainerLow,
+      ),
+      'primary/surfaceContainerLow (thumb, active track in a sheet)': (
+        scheme.primary,
+        scheme.surfaceContainerLow,
+      ),
+      'onSurfaceVariant/surfaceContainerLow (drag handle)': (
+        scheme.onSurfaceVariant,
+        scheme.surfaceContainerLow,
+      ),
     }, 3.0);
   });
 

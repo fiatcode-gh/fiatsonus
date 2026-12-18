@@ -122,6 +122,32 @@ ThemeData buildAppTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(textStyle: textTheme.labelLarge),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, AppSize.pillHeight),
+        shape: const StadiumBorder(),
+        side: BorderSide(color: scheme.outline),
+        foregroundColor: scheme.onSurface,
+        textStyle: textTheme.labelLarge,
+        padding: const EdgeInsets.symmetric(horizontal: AppSize.pillPadding),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainerLow,
+      modalBackgroundColor: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      modalElevation: 0,
+      showDragHandle: true,
+      dragHandleColor: scheme.onSurfaceVariant,
+      dragHandleSize: const Size(32, 4),
+      modalBarrierColor: scheme.scrim.withValues(alpha: 0.6),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSize.sheetRadius),
+        ),
+      ),
+    ),
   );
 }
 
@@ -131,6 +157,7 @@ abstract final class AppSpace {
   static const double s = 8;
   static const double sm = 12;
   static const double m = 16;
+  static const double l = 24;
 }
 
 /// Component sizes, in dp.
@@ -170,6 +197,13 @@ abstract final class AppSize {
 
   /// The diameter of the status line's playing dot.
   static const double playingDot = 8;
+
+  /// The top corner radius of a bottom sheet.
+  static const double sheetRadius = 28;
+
+  /// The minimum height and the side padding of a pill.
+  static const double pillHeight = 48;
+  static const double pillPadding = 20;
 
   /// The most lines the status error takes before it ellipsizes.
   static const int statusErrorLines = 3;
