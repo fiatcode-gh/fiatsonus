@@ -248,7 +248,8 @@ abstract final class AppSize {
   static const double waveHeight = 112;
 }
 
-/// The seed wave's look and its response to the output level.
+/// The seed wave's look and its response to the output level: one smoothed
+/// loudness sets both how far its swells rise and how fast they flow outward.
 abstract final class AppWave {
   /// The wave's colour alpha while idle (full colour while playing).
   static const double idleAlpha = 0.4;
@@ -260,16 +261,20 @@ abstract final class AppWave {
   static const double loudDbfs = -16.0;
 
   /// The swell scale, as a fraction of the full construction, at [quietDbfs].
-  static const double quietScale = 0.3;
+  static const double quietScale = 0.15;
 
   /// The swell scale of the rest (idle) shape.
   static const double restScale = 0.7;
 
-  /// The level smoothing's time constant at the seed.
-  static const Duration smoothing = Duration(milliseconds: 1500);
+  /// The flow speed, in half-waves per second, at [quietDbfs].
+  static const double quietSpeed = 0.15;
 
-  /// What each half-wave further from the seed adds to [smoothing].
-  static const Duration smoothingStep = Duration(milliseconds: 100);
+  /// The flow speed, in half-waves per second, at [loudDbfs].
+  static const double loudSpeed = 1.2;
+
+  /// The time constant of the loudness that sets the swell and the flow
+  /// speed.
+  static const Duration smoothing = Duration(milliseconds: 1200);
 }
 
 /// Motion durations, and the switch that turns them off.
