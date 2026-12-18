@@ -96,9 +96,6 @@ abstract final class CityRecipe {
 
   // Engines.
 
-  /// Oscillator engine when true, low-passed noise when false (ladder E).
-  static const bool engineTone = true;
-
   /// Engine level (tuned).
   static const double engineGain = 0.0883;
 
@@ -113,10 +110,6 @@ abstract final class CityRecipe {
   static const double engineWobbleDepth = 0.01;
   static const double engineWobbleMinHz = 0.5;
   static const double engineWobbleMaxHz = 4.0;
-
-  /// Noise engine: low-pass at `ratio × base` Hz, with this Q.
-  static const double engineNoiseRatio = 2.5;
-  static const double engineNoiseQ = 2.0;
 
   /// Pitch fall range over a whole pass-by (share of the pitch).
   static const double dropMin = 0.03;

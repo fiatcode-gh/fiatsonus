@@ -30,8 +30,6 @@ final class _Pass {
   double detune1 = 0.005;
   double detune2 = -0.005;
   int pinkPos = 1000;
-  int brownPos = 2000;
-  bool toneEngine = true;
   bool audible = true;
 
   void beginOn(CityVehicle v) => v.begin(
@@ -52,8 +50,6 @@ final class _Pass {
     detune1: detune1,
     detune2: detune2,
     pinkPos: pinkPos,
-    brownPos: brownPos,
-    toneEngine: toneEngine,
     audible: audible,
   );
 
@@ -344,26 +340,6 @@ void main() {
         expect(gentle, inInclusiveRange(1.018, 1.040));
       });
 
-      test('the noise engine falls in pitch', () {
-        final ratios = [
-          for (var k = 0; k < 8; k++)
-            _earlyOverLate(
-              rate,
-              _Pass()
-                ..toneEngine = false
-                ..engineHz = 100
-                ..drop = 0.08
-                ..seconds = 10
-                ..brownPos = 1000 + 20011 * k,
-              _Play()..tires = false,
-            ),
-        ];
-        // Higher early than late by at least half the law's rise (about 1.08
-        // between the thirds' centres); with no fall the median sits within
-        // about 1 % of 1.
-        expect(_median(ratios), greaterThan(1.03));
-      });
-
       test('the tires fall in pitch', () {
         final ratios = [
           for (var k = 0; k < 8; k++)
@@ -382,36 +358,6 @@ void main() {
         // between the thirds' centres); with no fall the median sits within
         // about 1 % of 1.
         expect(_median(ratios), greaterThan(1.03));
-      });
-
-      test('the noise engine is brown noise at the engine pitch', () {
-        final engineOnly = _Play()..tires = false;
-        _Pass noise() => _Pass()..toneEngine = false;
-        expect(
-          _same(
-            _pass(rate, noise()..brownPos = 1000, engineOnly),
-            _pass(rate, noise()..brownPos = 50000, engineOnly),
-          ),
-          isFalse,
-        );
-        double rateAt(double hz) {
-          final pass = noise()..engineHz = hz;
-          final (l, r) = _pass(rate, pass, engineOnly);
-          return _zeroCrossingHz(l, r, 0, pass.frames(rate), rate);
-        }
-
-        expect(rateAt(60), lessThan(rateAt(180)));
-      });
-
-      test('the tone engine does not read the brown table', () {
-        final engineOnly = _Play()..tires = false;
-        expect(
-          _same(
-            _pass(rate, _Pass()..brownPos = 1000, engineOnly),
-            _pass(rate, _Pass()..brownPos = 50000, engineOnly),
-          ),
-          isTrue,
-        );
       });
 
       test('oscillator count, wobble and detune shape the tone engine', () {
@@ -509,11 +455,9 @@ void main() {
                 ..engineLevel = 1
                 ..metres = 20
                 ..oscillators = 2 + (k & 1)
-                ..toneEngine = k < 8
                 ..tireQ = 4
                 ..engineHz = 30 + 10.0 * k
-                ..pinkPos = 997 * k
-                ..brownPos = 1999 * k,
+                ..pinkPos = 997 * k,
             ),
         ];
         final bl = Float32List(kBlockFrames);

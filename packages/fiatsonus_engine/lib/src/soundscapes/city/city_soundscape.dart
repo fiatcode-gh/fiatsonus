@@ -377,7 +377,9 @@ final class CitySoundscape implements Soundscape {
     final detune1 = rng.range(-detune, detune);
     final detune2 = rng.range(-detune, detune);
     final pinkPos = rng.nextU32() % noise.pink.length;
-    final brownPos = rng.nextU32() % noise.brown.length;
+    // Unused draw: it was the removed noise engine's brown table position;
+    // it stays so every later draw, and so the timeline, does not move.
+    rng.nextU32();
     final hissRoll = rng.nextDouble();
     final hissAtR = rng.nextDouble();
     final hissSecondsR = rng.nextDouble();
@@ -443,8 +445,6 @@ final class CitySoundscape implements Soundscape {
       detune1: detune1,
       detune2: detune2,
       pinkPos: pinkPos,
-      brownPos: brownPos,
-      toneEngine: CityRecipe.engineTone,
       audible: audible,
     );
     _started++;

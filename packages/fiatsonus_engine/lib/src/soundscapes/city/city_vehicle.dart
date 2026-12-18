@@ -6,11 +6,11 @@ import '../../primitives/noise_table.dart';
 import '../../primitives/panner.dart';
 import 'city_recipe.dart';
 
-/// One pass-by slot: mono pink tires through a band-pass and an engine
-/// (naive saws or brown noise) through a low-pass, under one raised-cosine
-/// envelope, panned along the road and falling in pitch. Envelope, pan and
-/// pitch are evaluated at block ends; the gains ramp per sample in between
-/// and the pass-by's last frame takes the end value, exactly 0.
+/// One pass-by slot: mono pink tires through a band-pass and an engine of
+/// naive saws through a low-pass, under one raised-cosine envelope, panned
+/// along the road and falling in pitch. Envelope, pan and pitch are
+/// evaluated at block ends; the gains ramp per sample in between and the
+/// pass-by's last frame takes the end value, exactly 0.
 final class CityVehicle {
   final Biquad _tireBand = Biquad();
   final Biquad _engineLowPass = Biquad();
@@ -39,8 +39,6 @@ final class CityVehicle {
   double _engineLowPassHz = 0.0;
   int _oscillators = 2;
   int _pinkPos = 0;
-  int _brownPos = 0;
-  bool _toneEngine = true;
   bool _audible = true;
 
   // Frames rendered so far, and the gains reached at the last one.
@@ -76,8 +74,6 @@ final class CityVehicle {
     required double detune1,
     required double detune2,
     required int pinkPos,
-    required int brownPos,
-    required bool toneEngine,
     required bool audible,
   }) {
     _offset = offset;
@@ -101,8 +97,6 @@ final class CityVehicle {
     _phase[1] = 0.5;
     _phase[2] = 0.5;
     _pinkPos = pinkPos;
-    _brownPos = brownPos;
-    _toneEngine = toneEngine;
     _audible = audible;
     _tireBand.reset();
     _engineLowPass.reset();
@@ -162,21 +156,12 @@ final class CityVehicle {
       }
       if (engines) {
         final e = _engine;
-        if (_toneEngine) {
-          _saws(e, n, f, wobble0, wobble1, wobble2);
-          _engineLowPass.set(
-            BiquadType.lowPass,
-            _engineLowPassHz * f,
-            CityRecipe.engineQ,
-          );
-        } else {
-          _brownPos = noise.brown.readMono(e, 0, _brownPos, 0, n);
-          _engineLowPass.set(
-            BiquadType.lowPass,
-            CityRecipe.engineNoiseRatio * _engineHz * f,
-            CityRecipe.engineNoiseQ,
-          );
-        }
+        _saws(e, n, f, wobble0, wobble1, wobble2);
+        _engineLowPass.set(
+          BiquadType.lowPass,
+          _engineLowPassHz * f,
+          CityRecipe.engineQ,
+        );
         _engineLowPass.processMono(e, 0, n);
         final level = _engineLevel;
         for (var i = 0; i < n; i++) {
