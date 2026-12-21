@@ -1,9 +1,10 @@
 import 'package:fiatsonus/src/playback/sleep_timer.dart';
 import 'package:fiatsonus/src/playback/soundscape_names.dart';
+import 'package:fiatsonus/src/ui/app_theme.dart';
 import 'package:fiatsonus/src/ui/choice_grid.dart';
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app_harness.dart';
@@ -286,6 +287,48 @@ void main() {
       expect(app.rig.handler.sleepTimerEnd.value, isNull);
     });
 
+    testWidgets('at 1.0× each choice centres its content', (tester) async {
+      final app = AppHarness();
+      await app.pump(tester);
+      await _chooseTimer(tester, app, 30);
+      await app.openTimer(tester);
+
+      for (final (i, choice) in kSleepTimerChoices.indexed) {
+        final key = _timerKeys[i];
+        final tile = tester.getRect(_key(key));
+        final label = tester.getRect(
+          find.descendant(
+            of: _key(key),
+            matching: find.text(sleepTimerLabel(choice)),
+          ),
+        );
+        final dot = find.descendant(
+          of: _key(key),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).shape == BoxShape.circle,
+          ),
+        );
+        if (choice.inMinutes == 30) {
+          final group = tester.getRect(dot).expandToInclude(label);
+          expect(
+            group.center.dx,
+            moreOrLessEquals(tile.center.dx, epsilon: 0.5),
+            reason: key,
+          );
+        } else {
+          expect(dot, findsNothing, reason: key);
+          expect(
+            label.center.dx,
+            moreOrLessEquals(tile.center.dx, epsilon: 0.5),
+            reason: key,
+          );
+        }
+      }
+    });
+
     testWidgets('choosing the selected choice sets it again', (tester) async {
       final app = AppHarness();
       await app.pump(tester);
@@ -475,23 +518,70 @@ void main() {
       expect(_slider(tester, 'time').value, 0.5);
     });
 
-    testWidgets('at 1.0× each slider label sits beside its slider', (
-      tester,
-    ) async {
+    testWidgets('at 1.0× each slider label sits above its full-width slider, '
+        'aligned with its track and closer to it than to the slider '
+        'before', (tester) async {
       final app = AppHarness();
       await app.pump(tester);
       await app.openAdjust(tester);
+      final sheet = tester.getRect(_sheetScrollable);
 
+      double? previousTrack;
       for (final spec in twoScapes['waterfall']!) {
         final label = tester.getRect(find.text(spec.label));
         final slider = tester.getRect(_key('param-${spec.id}'));
-        expect(label.right, lessThanOrEqualTo(slider.left), reason: spec.label);
+        final track = slider.center.dy;
+        expect(slider.left, sheet.left + AppSpace.l, reason: spec.label);
+        expect(slider.right, sheet.right - AppSpace.l, reason: spec.label);
+        expect(slider.height, greaterThanOrEqualTo(40), reason: spec.label);
+        expect(label.bottom, lessThanOrEqualTo(slider.top), reason: spec.label);
         expect(
-          label.center.dy,
-          inInclusiveRange(slider.top, slider.bottom),
+          label.left,
+          moreOrLessEquals(slider.left + AppSize.sliderOverlay, epsilon: 0.5),
           reason: spec.label,
         );
+        final own = track - label.bottom;
+        expect(own, lessThanOrEqualTo(20), reason: spec.label);
+        if (previousTrack != null) {
+          expect(
+            label.top - previousTrack,
+            greaterThanOrEqualTo(own + 8),
+            reason: spec.label,
+          );
+        }
+        previousTrack = track;
       }
+    });
+
+    testWidgets('Reset is a quiet restart button', (tester) async {
+      final app = AppHarness();
+      await app.pump(tester);
+      await app.openAdjust(tester);
+      final scheme = Theme.of(tester.element(_key('resetParams'))).colorScheme;
+
+      Color? paintedColor(Finder finder) => tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: finder, matching: find.byType(RichText)),
+          )
+          .text
+          .style
+          ?.color;
+
+      final icon = find.descendant(
+        of: _key('resetParams'),
+        matching: find.byIcon(Icons.restart_alt),
+      );
+      expect(tester.getSize(icon), const Size.square(18));
+      expect(paintedColor(icon), scheme.onSurfaceVariant);
+      expect(
+        paintedColor(
+          find.descendant(
+            of: _key('resetParams'),
+            matching: find.text('Reset to defaults'),
+          ),
+        ),
+        scheme.onSurfaceVariant,
+      );
     });
 
     testWidgets('the Ocean adjust sheet fits 393 × 780 without scrolling', (

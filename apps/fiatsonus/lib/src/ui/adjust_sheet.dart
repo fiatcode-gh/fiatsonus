@@ -26,27 +26,34 @@ final class AdjustSheet extends StatelessWidget {
       action: Semantics(
         container: true,
         identifier: 'resetParams',
-        child: TextButton(
+        child: TextButton.icon(
           key: const Key('resetParams'),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            iconSize: AppSize.resetIcon,
+          ),
           onPressed: settings.resetParams,
-          child: const Text('Reset to defaults'),
+          icon: const Icon(Icons.restart_alt),
+          label: const Text('Reset to defaults'),
         ),
       ),
       children: [
-        for (final spec in settings.params)
+        for (final (i, spec) in settings.params.indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpace.sm),
           _ParamSlider(
             id: spec.id,
             label: spec.label,
             value: settings.value(spec.id),
             settings: settings,
           ),
+        ],
       ],
     ),
   );
 }
 
-/// One param: its visible label beside a slider that plays live and is
-/// written when the change ends; above the slider at large text scales.
+/// One param: its visible label above a full-width slider that plays live
+/// and is written when the change ends; the label lines up with the track.
 final class _ParamSlider extends StatelessWidget {
   const _ParamSlider({
     required this.id,
@@ -62,32 +69,35 @@ final class _ParamSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium!;
-    final fontSize = style.fontSize!;
-    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
-    final text = ExcludeSemantics(child: Text(label, style: style));
-    final slider = Semantics(
-      container: true,
-      identifier: 'param-$id',
-      child: Slider(
-        key: Key('param-$id'),
-        value: value,
-        label: label,
-        semanticFormatterCallback: (v) => '${(v * 100).round()} %',
-        onChanged: (v) => settings.setParam(id, v),
-        onChangeEnd: (_) => settings.commitParams(),
-      ),
-    );
-    if (scale > AppSize.paramStackTextScale) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [text, slider],
-      );
-    }
-    return Row(
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(width: AppSize.paramLabel, child: text),
-        Expanded(child: slider),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSize.sliderOverlay,
+          ),
+          child: ExcludeSemantics(
+            child: Text(
+              label,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+        Semantics(
+          container: true,
+          identifier: 'param-$id',
+          child: Slider(
+            key: Key('param-$id'),
+            value: value,
+            label: label,
+            semanticFormatterCallback: (v) => '${(v * 100).round()} %',
+            onChanged: (v) => settings.setParam(id, v),
+            onChangeEnd: (_) => settings.commitParams(),
+          ),
+        ),
       ],
     );
   }

@@ -52,7 +52,8 @@ final class ChoiceGrid extends StatelessWidget {
   }
 }
 
-/// One choice of a group: a seed dot and border mark the selected one.
+/// One choice of a group, its content centred: a seed dot and border mark
+/// the selected one.
 final class ChoiceTile extends StatelessWidget {
   const ChoiceTile({
     super.key,
@@ -111,23 +112,24 @@ final class ChoiceTile extends StatelessWidget {
                   vertical: AppSpace.s,
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: AppSpace.s,
                   children: [
-                    SizedBox.square(
-                      dimension: AppSize.seedDot,
-                      child: selected
-                          ? DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: AppSpace.s),
-                    Expanded(
+                    if (selected)
+                      SizedBox.square(
+                        dimension: AppSize.seedDot,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    Flexible(
                       child: Text(
                         label,
                         semanticsLabel: semanticsLabel,
+                        textAlign: TextAlign.center,
                         style: base?.copyWith(
                           color: selected
                               ? scheme.onSurface

@@ -134,7 +134,9 @@ ThemeData buildAppTheme() {
       inactiveTrackColor: scheme.outline,
       overlayColor: scheme.primary.withValues(alpha: 0.12),
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-      overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+      overlayShape: const RoundSliderOverlayShape(
+        overlayRadius: AppSize.sliderOverlay,
+      ),
       trackShape: const RoundedRectSliderTrackShape(),
       tickMarkShape: SliderTickMarkShape.noTickMark,
     ),
@@ -175,6 +177,7 @@ abstract final class AppSpace {
   static const double sm = 12;
   static const double m = 16;
   static const double l = 24;
+  static const double xl = 32;
 }
 
 /// Component sizes, in dp.
@@ -205,11 +208,12 @@ abstract final class AppSize {
   /// The minimum height of a sheet's title row (a tap target's height).
   static const double sheetTitleHeight = 48;
 
-  /// The width of a slider's label column.
-  static const double paramLabel = 104;
+  /// A slider's overlay radius, which is also how far its track's ends sit
+  /// inside it, so a label inset by it lines up with the track.
+  static const double sliderOverlay = 20;
 
-  /// The effective text scale above which a slider's label moves above it.
-  static const double paramStackTextScale = 1.3;
+  /// The icon size of the adjust sheet's Reset.
+  static const double resetIcon = 18;
 
   /// The header lockup's ink box (the 1× PNG's size).
   static const double lockupWidth = 175;

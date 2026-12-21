@@ -39,7 +39,7 @@ final class AppSheetBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(AppSpace.l, 0, AppSpace.l, AppSpace.l),
+    padding: const EdgeInsets.fromLTRB(AppSpace.l, 0, AppSpace.l, AppSpace.xl),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,7 +64,7 @@ final class AppSheetBody extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppSpace.s),
+        const SizedBox(height: AppSpace.sm),
         ...children,
       ],
     ),
