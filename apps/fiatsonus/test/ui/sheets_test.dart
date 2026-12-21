@@ -533,7 +533,7 @@ void main() {
         final track = slider.center.dy;
         expect(slider.left, sheet.left + AppSpace.l, reason: spec.label);
         expect(slider.right, sheet.right - AppSpace.l, reason: spec.label);
-        expect(slider.height, greaterThanOrEqualTo(40), reason: spec.label);
+        expect(slider.height, 48, reason: spec.label);
         expect(label.bottom, lessThanOrEqualTo(slider.top), reason: spec.label);
         expect(
           label.left,
@@ -541,7 +541,7 @@ void main() {
           reason: spec.label,
         );
         final own = track - label.bottom;
-        expect(own, lessThanOrEqualTo(20), reason: spec.label);
+        expect(own, lessThanOrEqualTo(24), reason: spec.label);
         if (previousTrack != null) {
           expect(
             label.top - previousTrack,

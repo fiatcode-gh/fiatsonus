@@ -208,9 +208,10 @@ abstract final class AppSize {
   /// The minimum height of a sheet's title row (a tap target's height).
   static const double sheetTitleHeight = 48;
 
-  /// A slider's overlay radius, which is also how far its track's ends sit
-  /// inside it, so a label inset by it lines up with the track.
-  static const double sliderOverlay = 20;
+  /// A slider's overlay radius: half its 48 dp touch height, and how far its
+  /// track's ends sit inside it, so a label inset by it lines up with the
+  /// track.
+  static const double sliderOverlay = 24;
 
   /// The icon size of the adjust sheet's Reset.
   static const double resetIcon = 18;
