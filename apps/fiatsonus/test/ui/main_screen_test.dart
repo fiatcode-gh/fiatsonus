@@ -1,108 +1,92 @@
 import 'package:fiatsonus/src/engine/device_sink.dart';
 import 'package:fiatsonus/src/engine/engine_protocol.dart';
-import 'package:fiatsonus/src/playback/sleep_timer.dart';
 import 'package:fiatsonus/src/playback/soundscape_names.dart';
-import 'package:fiatsonus/src/settings/settings.dart';
-import 'package:fiatsonus/src/settings/settings_controller.dart';
-import 'package:fiatsonus/src/ui/app.dart';
+import 'package:fiatsonus/src/ui/app_theme.dart';
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/fake_settings_store.dart';
-import '../support/playback_rig.dart';
-
-final Map<String, List<ParamSpec>> _twoScapes = {
-  'waterfall': createSoundscape('waterfall')!.params,
-  'ocean': const [ParamSpec('depth', 'Depth', 0.3)],
-};
-
-const String _stored =
-    '{"v":1,"soundscape":"waterfall","timerMinutes":0,'
-    '"params":{"waterfall":{"height":0.8}}}';
-
-/// The app over a [PlaybackRig] and a [FakeSettingsStore], built from
-/// [stored] like `main.dart` does at launch.
-final class _App {
-  _App({Map<String, List<ParamSpec>>? catalog, String stored = _stored})
-    : catalog = catalog ?? _twoScapes {
-    store.stored = stored;
-    final initial = decodeSettings(stored, this.catalog);
-    rig = PlaybackRig(
-      soundscapeId: initial.soundscapeId,
-      sleepTimer: initial.timer,
-    );
-    settings = SettingsController(
-      store: store,
-      catalog: this.catalog,
-      handler: rig.handler,
-      initial: initial,
-      log: (_) {},
-    );
-  }
-
-  final Map<String, List<ParamSpec>> catalog;
-  final FakeSettingsStore store = FakeSettingsStore();
-  late final PlaybackRig rig;
-  late final SettingsController settings;
-
-  /// Pumps the app on a 393 × 780 dp view (the vivo's usable screen).
-  Future<void> pump(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1080, 2145);
-    tester.view.devicePixelRatio = 2.75;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      FiatsonusApp(
-        handler: rig.handler,
-        settings: settings,
-        sampleRate: 48000,
-        sinkId: 'soloud',
-      ),
-    );
-  }
-
-  /// Taps Play and lets the engine report that it opened the sink.
-  Future<void> play(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('playStop')));
-    await tester.pump();
-    rig.engine.push(const EngineStateChanged(playing: true));
-    await tester.pump();
-  }
-}
-
-/// Every soundscape the engine registers, with its real params.
-Map<String, List<ParamSpec>> _realCatalog() => {
-  for (final id in soundscapeIds) id: createSoundscape(id)!.params,
-};
-
-/// Scrolls the picker row until the chip of soundscape [id] is on screen.
-Future<void> _revealChip(WidgetTester tester, String id) async {
-  await tester.ensureVisible(_key('soundscape-$id'));
-  await tester.pumpAndSettle();
-  expect(_key('soundscape-$id').hitTestable(), findsOneWidget);
-}
+import '../support/app_harness.dart';
+import '../support/fake_engine_client.dart';
 
 Finder _key(String key) => find.byKey(Key(key));
 
 String _text(WidgetTester tester, String key) =>
     tester.widget<Text>(_key(key)).data!;
 
-ChoiceChip _chip(WidgetTester tester, String key) =>
-    tester.widget<ChoiceChip>(_key(key));
-
 Slider _slider(WidgetTester tester, String id) =>
     tester.widget<Slider>(_key('param-$id'));
 
-Iterable<String> _keysWithPrefix(String prefix) => find
-    .byWidgetPredicate(
-      (w) => switch (w.key) {
-        ValueKey<String>(:final value) => value.startsWith(prefix),
-        _ => false,
-      },
-    )
-    .evaluate()
-    .map((e) => (e.widget.key! as ValueKey<String>).value);
+/// The `Semantics` that makes the page dot of [id] one TalkBack node.
+Semantics _dot(WidgetTester tester, String id) => tester.widget<Semantics>(
+  find.ancestor(
+    of: _key('soundscape-$id'),
+    matching: find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.identifier == 'soundscape-$id',
+    ),
+  ),
+);
+
+/// Whether the page dot of [id] marks the selected soundscape.
+bool _dotSelected(WidgetTester tester, String id) =>
+    _dot(tester, id).properties.selected!;
+
+/// Text [text] on the hero's visible page (not its hidden sizer copies).
+Finder _inHero(String text) =>
+    find.descendant(of: find.byType(PageView), matching: find.text(text));
+
+/// The page the hero shows.
+double _page(WidgetTester tester) =>
+    tester.widget<PageView>(find.byType(PageView)).controller!.page!;
+
+final Finder _bodyScrollable = find.byWidgetPredicate(
+  (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+);
+
+/// The main screen's vertical scroll position.
+ScrollPosition _bodyScroll(WidgetTester tester) =>
+    tester.state<ScrollableState>(_bodyScrollable).position;
+
+/// Lets a page change run to its end with bounded pumps, so it also works
+/// while the wave moves.
+Future<void> _pumpPage(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(AppMotion.page + const Duration(milliseconds: 50));
+  await tester.pump();
+}
+
+/// The only child node of the semantics container identified [identifier].
+SemanticsNode _onlyChild(WidgetTester tester, String identifier) {
+  final container = tester.getSemantics(find.bySemanticsIdentifier(identifier));
+  expect(container.identifier, identifier);
+  final children = <SemanticsNode>[];
+  container.visitChildren((child) {
+    children.add(child);
+    return true;
+  });
+  return children.single;
+}
+
+/// The round Play/Stop's style, resolved for its resting state.
+({Color? fill, Color? icon, BorderSide? side, OutlinedBorder? shape})
+_playStyle(WidgetTester tester) {
+  final style = tester.widget<FilledButton>(_key('playStop')).style!;
+  return (
+    fill: style.backgroundColor!.resolve({}),
+    icon: style.foregroundColor!.resolve({}),
+    side: style.side!.resolve({}),
+    shape: style.shape!.resolve({}),
+  );
+}
+
+/// The icon the round Play/Stop shows.
+Finder get _playIcon =>
+    find.descendant(of: _key('playStop'), matching: find.byType(Icon));
+
+/// The engine calls made since [from].
+List<EngineCall> _callsSince(AppHarness app, int from) =>
+    app.rig.engine.calls.sublist(from);
 
 const String _hint = 'Stop playback to change the soundscape';
 
@@ -110,82 +94,78 @@ void main() {
   group('soundscape picker', () {
     testWidgets('lists every catalog soundscape by name, the stored one '
         'selected', (tester) async {
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
 
-      expect(_keysWithPrefix('soundscape-'), [
+      expect(keysWithPrefix('soundscape-'), [
         'soundscape-waterfall',
         'soundscape-ocean',
       ]);
-      expect(
-        find.descendant(
-          of: _key('soundscape-waterfall'),
-          matching: find.text('Waterfall'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: _key('soundscape-ocean'),
-          matching: find.text(soundscapeName('ocean')),
-        ),
-        findsOneWidget,
-      );
-      expect(_chip(tester, 'soundscape-waterfall').selected, isTrue);
-      expect(_chip(tester, 'soundscape-ocean').selected, isFalse);
+      expect(_dot(tester, 'waterfall').properties.label, 'Waterfall');
+      expect(_dot(tester, 'ocean').properties.label, soundscapeName('ocean'));
+      expect(_dotSelected(tester, 'waterfall'), isTrue);
+      expect(_dotSelected(tester, 'ocean'), isFalse);
+      expect(_inHero('Waterfall'), findsOneWidget);
       expect(find.text(_hint), findsNothing);
     });
 
     testWidgets('tapping a soundscape while idle switches the sliders', (
       tester,
     ) async {
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
 
       await tester.tap(_key('soundscape-ocean'));
-      await tester.pump();
+      await _pumpPage(tester);
 
       expect(app.settings.soundscapeId, 'ocean');
-      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
-      expect(_keysWithPrefix('param-'), ['param-depth']);
+      expect(_dotSelected(tester, 'ocean'), isTrue);
+      await app.openAdjust(tester);
+      expect(keysWithPrefix('param-'), ['param-depth']);
       expect(find.text('Depth'), findsOneWidget);
       expect(_slider(tester, 'depth').value, 0.3);
       expect(app.store.writes, hasLength(1));
     });
 
-    testWidgets('the chips stay enabled without a hint while playing and '
+    testWidgets('the dots stay enabled without a hint while playing and '
         'stopping', (tester) async {
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
 
       await app.play(tester);
-      for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
-        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
+      for (final id in ['waterfall', 'ocean']) {
+        expect(
+          tester.widget<InkResponse>(_key('soundscape-$id')).onTap,
+          isNotNull,
+          reason: id,
+        );
       }
       expect(find.text(_hint), findsNothing);
 
       await tester.tap(_key('playStop'));
       await tester.pump();
       expect(app.rig.phase.name, 'stopping');
-      for (final key in ['soundscape-waterfall', 'soundscape-ocean']) {
-        expect(_chip(tester, key).onSelected, isNotNull, reason: key);
-      }
+      await tester.tap(_key('soundscape-ocean'));
+      await _pumpPage(tester);
+      expect(app.settings.soundscapeId, 'ocean');
+      expect(_dotSelected(tester, 'ocean'), isTrue);
       expect(find.text(_hint), findsNothing);
     });
 
     testWidgets('tapping a soundscape while playing crossfades to it', (
       tester,
     ) async {
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
       await app.play(tester);
 
       await tester.tap(_key('soundscape-ocean'));
-      await tester.pump();
+      await _pumpPage(tester);
 
-      expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
-      expect(_keysWithPrefix('param-'), ['param-depth']);
+      expect(_dotSelected(tester, 'ocean'), isTrue);
       expect(_text(tester, 'status'), 'Playing');
+      await app.openAdjust(tester);
+      expect(keysWithPrefix('param-'), ['param-depth']);
       final calls = app.rig.engine.calls;
       expect(calls.sublist(calls.length - 2), [
         (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
@@ -196,30 +176,25 @@ void main() {
     testWidgets('with the real catalog it lists exactly soundscapeIds', (
       tester,
     ) async {
-      final app = _App(
-        catalog: {
-          for (final id in soundscapeIds) id: createSoundscape(id)!.params,
-        },
-      );
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
 
-      expect(_keysWithPrefix('soundscape-'), [
+      expect(keysWithPrefix('soundscape-'), [
         for (final id in soundscapeIds) 'soundscape-$id',
       ]);
     });
 
-    testWidgets('the Forest chip is reached by scrolling the picker and '
-        'selects Forest', (tester) async {
-      final app = _App(catalog: _realCatalog());
+    testWidgets('tapping Forest selects Forest', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
 
-      await _revealChip(tester, 'forest');
       await tester.tap(_key('soundscape-forest'));
-      await tester.pump();
+      await _pumpPage(tester);
 
       expect(app.settings.soundscapeId, 'forest');
-      expect(_chip(tester, 'soundscape-forest').selected, isTrue);
-      expect(_keysWithPrefix('param-'), [
+      expect(_dotSelected(tester, 'forest'), isTrue);
+      await app.openAdjust(tester);
+      expect(keysWithPrefix('param-'), [
         'param-insects',
         'param-warmth',
         'param-wind',
@@ -236,13 +211,12 @@ void main() {
     testWidgets('tapping Forest while playing crossfades to it', (
       tester,
     ) async {
-      final app = _App(catalog: _realCatalog());
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
       await app.play(tester);
 
-      await _revealChip(tester, 'forest');
       await tester.tap(_key('soundscape-forest'));
-      await tester.pump();
+      await _pumpPage(tester);
 
       expect(_text(tester, 'status'), 'Playing');
       final calls = app.rig.engine.calls;
@@ -252,23 +226,17 @@ void main() {
       ]);
     });
 
-    testWidgets('the City chip is reached by scrolling the picker and '
-        'selects City', (tester) async {
-      final app = _App(catalog: _realCatalog());
+    testWidgets('tapping City selects City', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
 
-      // Before the scroll the last chip of the row lies past the 393 dp
-      // view's right edge, so a tap at its centre would miss it.
-      expect(tester.getRect(_key('soundscape-city')).right, greaterThan(393));
-      expect(_key('soundscape-city').hitTestable(), findsNothing);
-
-      await _revealChip(tester, 'city');
       await tester.tap(_key('soundscape-city'));
-      await tester.pump();
+      await _pumpPage(tester);
 
       expect(app.settings.soundscapeId, 'city');
-      expect(_chip(tester, 'soundscape-city').selected, isTrue);
-      expect(_keysWithPrefix('param-'), [
+      expect(_dotSelected(tester, 'city'), isTrue);
+      await app.openAdjust(tester);
+      expect(keysWithPrefix('param-'), [
         'param-traffic',
         'param-distance',
         'param-time',
@@ -283,13 +251,12 @@ void main() {
     });
 
     testWidgets('tapping City while playing crossfades to it', (tester) async {
-      final app = _App(catalog: _realCatalog());
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
       await app.play(tester);
 
-      await _revealChip(tester, 'city');
       await tester.tap(_key('soundscape-city'));
-      await tester.pump();
+      await _pumpPage(tester);
 
       expect(_text(tester, 'status'), 'Playing');
       final calls = app.rig.engine.calls;
@@ -300,282 +267,258 @@ void main() {
     });
   });
 
-  group('sliders', () {
-    testWidgets('one slider per param at its stored value with its label', (
-      tester,
-    ) async {
-      final app = _App();
+  group('hero', () {
+    testWidgets("the hero shows the selected soundscape's name and "
+        'description', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
 
-      final specs = _twoScapes['waterfall']!;
-      expect(_keysWithPrefix('param-'), [
-        for (final spec in specs) 'param-${spec.id}',
-      ]);
-      for (final spec in specs) {
-        final slider = _slider(tester, spec.id);
-        expect(slider.value, spec.id == 'height' ? 0.8 : spec.defaultValue);
-        expect(slider.min, 0);
-        expect(slider.max, 1);
-        expect(find.text(spec.label), findsOneWidget);
+      for (final (i, id) in soundscapeIds.indexed) {
+        app.settings.selectSoundscape(id);
+        await _pumpPage(tester);
+
+        expect(_inHero(soundscapeName(id)), findsOneWidget, reason: id);
+        expect(_inHero(soundscapeDescription(id)), findsOneWidget, reason: id);
+        expect(
+          find.text('SOUNDSCAPE ${i + 1} / ${soundscapeIds.length}'),
+          findsOneWidget,
+          reason: id,
+        );
       }
     });
 
-    testWidgets('a drag sends params live and writes once at its end', (
-      tester,
-    ) async {
-      final app = _App();
+    testWidgets('a swipe selects the next soundscape once', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
-      app.rig.engine.params.clear();
 
-      final gesture = await tester.startGesture(
-        tester.getCenter(_key('param-spray')),
-      );
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump();
-      await gesture.moveBy(const Offset(40, 0));
-      await tester.pump();
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      await tester.pumpAndSettle();
 
-      expect(app.rig.engine.params, hasLength(greaterThanOrEqualTo(2)));
-      for (final (scape, id, _) in app.rig.engine.params) {
-        expect((scape, id), ('waterfall', 'spray'));
-      }
-      expect(app.store.writes, isEmpty);
-
-      await gesture.up();
-      await tester.pump();
+      expect(app.settings.soundscapeId, 'ocean');
       expect(app.store.writes, hasLength(1));
-      expect(_slider(tester, 'spray').value, app.rig.engine.params.last.$3);
-      expect(app.settings.value('spray'), greaterThan(0.4));
+      expect(_dotSelected(tester, 'ocean'), isTrue);
+      expect(_dotSelected(tester, 'waterfall'), isFalse);
+      expect(find.text('SOUNDSCAPE 2 / 5'), findsOneWidget);
     });
 
-    testWidgets('slider semantics: label, percent value, increase writes '
-        'once', (tester) async {
-      final semantics = tester.ensureSemantics();
-      final app = _App();
+    testWidgets('a drag released before half a page selects nothing', (
+      tester,
+    ) async {
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
 
-      // The identifier sits on a container (Android's resource-id); the
-      // slider is its only child node.
-      final container = tester.getSemantics(_key('param-spray'));
-      expect(container.identifier, 'param-spray');
-      final children = <SemanticsNode>[];
-      container.visitChildren((child) {
-        children.add(child);
-        return true;
-      });
-      expect(children, hasLength(1));
-      final node = children.single;
+      await tester.drag(find.byType(PageView), const Offset(-80, 0));
+      await tester.pumpAndSettle();
+
+      expect(app.settings.soundscapeId, 'waterfall');
+      expect(app.store.writes, isEmpty);
+      expect(_page(tester), 0);
+    });
+
+    testWidgets('a swipe while playing crossfades once', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+      await app.play(tester);
+      final from = app.rig.engine.calls.length;
+
+      await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+      // The first frame starts the settling animation; the second ends it.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(_callsSince(app, from), [
+        (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: 'ocean', fade: kSwitchInFade),
+      ]);
+      expect(_text(tester, 'status'), 'Playing');
+    });
+
+    testWidgets('a dot tap selects and the hero follows', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+
+      await tester.tap(_key('soundscape-city'));
+      await tester.pumpAndSettle();
+
+      expect(app.settings.soundscapeId, 'city');
+      expect(app.store.writes, hasLength(1));
+      expect(_page(tester), 4);
+      expect(_inHero('City'), findsOneWidget);
+    });
+
+    testWidgets('a dot tap while playing crossfades once; the pages passed on '
+        'the way select nothing', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+      await app.play(tester);
+      final from = app.rig.engine.calls.length;
+
+      await tester.tap(_key('soundscape-city'));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+      }
+
+      expect(_callsSince(app, from), [
+        (op: 'stop', soundscapeId: 'waterfall', fade: kSwitchOutFade),
+        (op: 'start', soundscapeId: 'city', fade: kSwitchInFade),
+      ]);
+      expect(_page(tester), 4);
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('an outside change moves the hero', (tester) async {
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+
+      app.settings.selectSoundscape('stream');
+      await _pumpPage(tester);
+
+      expect(_page(tester), 2);
+      expect(_inHero('Stream'), findsOneWidget);
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('reduced motion: a dot tap jumps', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+
+      await tester.tap(_key('soundscape-forest'));
+      await tester.pump();
+
+      expect(_page(tester), 3);
+      expect(app.settings.soundscapeId, 'forest');
+      expect(app.store.writes, hasLength(1));
+    });
+
+    testWidgets('a dot is one TalkBack node with its name and state', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final app = AppHarness(catalog: realCatalog());
+      await app.pump(tester);
+
+      final node = tester.getSemantics(_key('soundscape-ocean'));
+      expect(node.identifier, 'soundscape-ocean');
       expect(
         node,
         isSemantics(
-          isSlider: true,
-          label: 'Spray',
-          value: '40 %',
-          hasIncreaseAction: true,
-          hasDecreaseAction: true,
+          label: 'Ocean',
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: false,
+          hasTapAction: true,
         ),
       );
-
-      node.owner!.performAction(node.id, SemanticsAction.increase);
-      await tester.pump();
-      expect(app.settings.value('spray'), greaterThan(0.4));
-      expect(app.store.writes, hasLength(1));
-      semantics.dispose();
-    });
-
-    testWidgets('Reset to defaults restores the defaults and writes once, '
-        'also while playing', (tester) async {
-      final app = _App();
-      await app.pump(tester);
-      await app.play(tester);
-      app.rig.engine.params.clear();
-
-      await tester.tap(_key('resetParams'));
-      await tester.pump();
-
-      final specs = _twoScapes['waterfall']!;
-      for (final spec in specs) {
-        expect(_slider(tester, spec.id).value, spec.defaultValue);
+      await tester.tap(_key('soundscape-ocean'));
+      await _pumpPage(tester);
+      expect(
+        tester.getSemantics(_key('soundscape-ocean')),
+        isSemantics(label: 'Ocean', isSelected: true),
+      );
+      for (final id in soundscapeIds) {
+        final size = tester.getSize(_key('soundscape-$id'));
+        expect(size.width, greaterThanOrEqualTo(48), reason: id);
+        expect(size.height, greaterThanOrEqualTo(48), reason: id);
       }
-      expect(app.rig.engine.params, [
-        for (final spec in specs) ('waterfall', spec.id, spec.defaultValue),
-      ]);
-      expect(app.store.writes, hasLength(1));
-      expect(find.text('Reset to defaults'), findsOneWidget);
-    });
-
-    testWidgets('Reset to defaults restores Forest after a Wind drag', (
-      tester,
-    ) async {
-      final app = _App(catalog: _realCatalog());
-      await app.pump(tester);
-      app.settings.selectSoundscape('forest');
-      await tester.pump();
-
-      await tester.drag(_key('param-wind'), const Offset(120, 0));
-      await tester.pump();
-      expect(_slider(tester, 'wind').value, greaterThan(0.3));
-
-      await tester.tap(_key('resetParams'));
-      await tester.pump();
-
-      expect(_slider(tester, 'insects').value, 0.5);
-      expect(_slider(tester, 'warmth').value, 0.5);
-      expect(_slider(tester, 'wind').value, 0.3);
-    });
-
-    testWidgets('Reset to defaults restores City after a Traffic drag', (
-      tester,
-    ) async {
-      final app = _App(catalog: _realCatalog());
-      await app.pump(tester);
-      app.settings.selectSoundscape('city');
-      await tester.pump();
-
-      await tester.drag(_key('param-traffic'), const Offset(120, 0));
-      await tester.pump();
-      expect(_slider(tester, 'traffic').value, greaterThan(0.4));
-
-      await tester.tap(_key('resetParams'));
-      await tester.pump();
-
-      expect(_slider(tester, 'traffic').value, 0.4);
-      expect(_slider(tester, 'distance').value, 0.6);
-      expect(_slider(tester, 'time').value, 0.5);
+      semantics.dispose();
     });
   });
 
-  group('sleep timer', () {
-    testWidgets('8 chips in order with their labels and spoken labels', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      final app = _App();
-      await app.pump(tester);
-
-      final keys = [for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}'];
-      expect(_keysWithPrefix('timer-'), keys);
-      Offset? previous;
-      for (final (i, choice) in kSleepTimerChoices.indexed) {
-        final key = keys[i];
-        expect(
-          find.descendant(
-            of: _key(key),
-            matching: find.text(sleepTimerLabel(choice)),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(sleepTimerSemanticsLabel(choice)),
-          findsOneWidget,
-        );
-        final at = tester.getTopLeft(_key(key));
-        if (previous != null) {
-          expect(
-            at.dy > previous.dy ||
-                (at.dy == previous.dy && at.dx > previous.dx),
-            isTrue,
-            reason: '$key comes after the chip before it',
-          );
-        }
-        previous = at;
-      }
-      expect(_chip(tester, 'timer-0').selected, isTrue);
-      expect(_key('timerEnd'), findsNothing);
-      semantics.dispose();
-    });
-
-    testWidgets('a choice set while idle starts with playback, then shows '
-        'the end in 24 h', (tester) async {
-      tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
-      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
-      final app = _App();
-      await app.pump(tester);
-
-      await tester.tap(_key('timer-30'));
-      await tester.pump();
-      expect(_chip(tester, 'timer-30').selected, isTrue);
-      expect(_text(tester, 'timerEnd'), 'Starts with playback');
-      expect(app.store.writes, hasLength(1));
-
-      await app.play(tester);
-      expect(_text(tester, 'timerEnd'), 'Ends at 23:30');
-    });
-
-    testWidgets('the end time follows the 12 h setting', (tester) async {
-      tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
-      addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
-      final app = _App();
-      await app.pump(tester);
-
-      await tester.tap(_key('timer-30'));
-      await tester.pump();
-      await app.play(tester);
-      expect(_text(tester, 'timerEnd'), 'Ends at 11:30 PM');
-    });
-
-    testWidgets('Off removes the end line', (tester) async {
-      final app = _App();
-      await app.pump(tester);
-      await tester.tap(_key('timer-30'));
-      await tester.pump();
-      await app.play(tester);
-
-      await tester.tap(_key('timer-0'));
-      await tester.pump();
-      expect(_key('timerEnd'), findsNothing);
-      expect(app.rig.handler.sleepTimerEnd.value, isNull);
-    });
-
-    testWidgets('tapping the selected chip sets it again', (tester) async {
-      final app = _App();
-      await app.pump(tester);
-      await tester.tap(_key('timer-15'));
-      await tester.pump();
-
-      await tester.tap(_key('timer-15'));
-      await tester.pump();
-      expect(_chip(tester, 'timer-15').selected, isTrue);
-      expect(app.store.writes, hasLength(2));
-    });
-  });
-
-  testWidgets('status line and Play/Stop follow the phase', (tester) async {
-    final app = _App();
+  testWidgets('the round Play/Stop is a ringed dark disc in both states', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final app = AppHarness();
     await app.pump(tester);
-    expect(_text(tester, 'status'), 'Ready');
-    expect(find.text('Play'), findsOneWidget);
+    final scheme = Theme.of(tester.element(_key('playStop'))).colorScheme;
+
+    expect(tester.getSize(_key('playStop')), const Size.square(88));
+    final idle = _playStyle(tester);
+    expect(idle.fill, scheme.surfaceContainer);
+    expect(idle.icon, scheme.primary);
+    expect(idle.side!.width, 1.5);
+    expect(idle.side!.color, scheme.primary.withValues(alpha: 0.6));
+    expect(idle.shape, isA<CircleBorder>());
+    expect(tester.widget<Icon>(_playIcon).icon, Icons.play_arrow_rounded);
+    expect(tester.getSize(_playIcon), const Size.square(40));
+    expect(
+      _onlyChild(tester, 'playStop'),
+      isSemantics(label: 'Play', isButton: true, hasTapAction: true),
+    );
+
+    await app.play(tester);
+    // The transition ends; the next frame drops the outgoing Play icon.
+    await tester.pump(AppMotion.medium + const Duration(milliseconds: 50));
+    await tester.pump();
+    final playing = _playStyle(tester);
+    expect(playing.fill, scheme.surfaceContainer);
+    expect(playing.icon, scheme.primary);
+    expect(playing.side!.width, 1.5);
+    expect(playing.side!.color, scheme.primary.withValues(alpha: 0.9));
+    expect(tester.widget<Icon>(_playIcon).icon, Icons.stop_rounded);
+    expect(
+      _onlyChild(tester, 'playStop'),
+      isSemantics(label: 'Stop', isButton: true, hasTapAction: true),
+    );
+    expect(find.bySemanticsLabel('Play'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('the status line is hidden while idle and nothing moves when '
+      'playback starts', (tester) async {
+    final app = AppHarness();
+    await app.pump(tester);
+    app.settings.setSleepTimer(const Duration(minutes: 30));
+    await tester.pump();
+
+    expect(_key('status'), findsNothing);
+    expect(_key('timerEnd'), findsNothing);
+    expect(find.text('Ready'), findsNothing);
+    expect(find.text('Starts with playback'), findsNothing);
+    final playTop = tester.getRect(_key('playStop')).top;
+    final timerTop = tester.getRect(_key('openTimer')).top;
 
     await app.play(tester);
     expect(_text(tester, 'status'), 'Playing');
-    expect(find.text('Stop'), findsOneWidget);
-    expect(find.text('Play'), findsNothing);
+    expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
+    expect(tester.getRect(_key('playStop')).top, playTop);
+    expect(tester.getRect(_key('openTimer')).top, timerTop);
+
+    await tester.tap(_key('playStop'));
+    await tester.pump();
+    expect(_text(tester, 'status'), 'Fading out');
+    app.rig.engine.push(const EngineStateChanged(playing: false));
+    await tester.pump();
+    expect(_key('status'), findsNothing);
+    expect(tester.getRect(_key('playStop')).top, playTop);
+    expect(tester.getRect(_key('openTimer')).top, timerTop);
+  });
+
+  testWidgets('an error shows while idle', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = AppHarness();
+    await app.pump(tester);
+    await app.play(tester);
 
     app.rig.engine.push(const EngineError('sink failed'));
     await tester.pump();
+
+    expect(find.bySemanticsLabel('Play'), findsOneWidget);
+    expect(_key('status'), findsNothing);
     expect(_text(tester, 'statusError'), 'sink failed');
-  });
-
-  testWidgets('launching with stored settings does not play', (tester) async {
-    final app = _App(
-      stored:
-          '{"v":1,"soundscape":"ocean","timerMinutes":30,'
-          '"params":{"ocean":{"depth":0.9}}}',
-    );
-    await app.pump(tester);
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(app.rig.engine.ops, isEmpty);
-    expect(_text(tester, 'status'), 'Ready');
-    expect(_chip(tester, 'soundscape-ocean').selected, isTrue);
-    expect(_slider(tester, 'depth').value, 0.9);
-    expect(_text(tester, 'timerEnd'), 'Starts with playback');
+    semantics.dispose();
   });
 
   testWidgets('a long press on the title opens the debug page; back returns', (
     tester,
   ) async {
-    final app = _App();
+    final app = AppHarness();
     await app.pump(tester);
     expect(_key('stats'), findsNothing);
 
@@ -587,70 +530,202 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(_key('stats'), findsNothing);
-    expect(_key('status'), findsOneWidget);
+    expect(_key('openTimer'), findsOneWidget);
   });
 
-  testWidgets('the main screen fits 393 × 780 dp without scrolling', (
+  testWidgets('the main screen fits 393 × 780 for every soundscape', (
     tester,
   ) async {
-    final app = _App();
+    tester.platformDispatcher.alwaysUse24HourFormatTestValue = false;
+    addTearDown(tester.platformDispatcher.clearAlwaysUse24HourTestValue);
+    final app = AppHarness(catalog: realCatalog());
     await app.pump(tester);
-
-    for (final key in [
-      'timer-0',
-      'timer-180',
-      for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
-      'resetParams',
-      'playStop',
-    ]) {
-      expect(_key(key).hitTestable(), findsOneWidget, reason: key);
-    }
-  });
-
-  testWidgets('the main screen fits 393 × 780 dp for every real soundscape', (
-    tester,
-  ) async {
-    final app = _App(
-      catalog: {
-        for (final id in soundscapeIds) id: createSoundscape(id)!.params,
-      },
+    app.settings.setSleepTimer(const Duration(minutes: 90));
+    await app.play(tester);
+    expect(
+      find.descendant(of: _key('openTimer'), matching: find.text('90 min')),
+      findsOneWidget,
     );
-    await app.pump(tester);
 
+    final playTops = <double>{};
     for (final id in soundscapeIds) {
       app.settings.selectSoundscape(id);
-      await tester.pump();
+      await _pumpPage(tester);
 
+      expect(_bodyScroll(tester).maxScrollExtent, 0, reason: id);
       for (final key in [
-        for (final spec in app.catalog[id]!) 'param-${spec.id}',
-        'resetParams',
+        for (final scape in soundscapeIds) 'soundscape-$scape',
         'playStop',
+        'openTimer',
+        'openAdjust',
       ]) {
         expect(_key(key).hitTestable(), findsOneWidget, reason: '$id $key');
       }
-    }
-  });
-
-  testWidgets('the soundscape picker keeps every real soundscape on one row', (
-    tester,
-  ) async {
-    final app = _App(
-      catalog: {
-        for (final id in soundscapeIds) id: createSoundscape(id)!.params,
-      },
-    );
-    await app.pump(tester);
-
-    final firstTop = tester
-        .getTopLeft(_key('soundscape-${soundscapeIds.first}'))
-        .dy;
-    for (final id in soundscapeIds) {
       expect(
-        tester.getTopLeft(_key('soundscape-$id')).dy,
-        firstTop,
+        tester.getRect(_key('openTimer')).top,
+        tester.getRect(_key('openAdjust')).top,
         reason: id,
       );
+      expect(_text(tester, 'timerEnd'), startsWith('Ends at'), reason: id);
+      playTops.add(tester.getRect(_key('playStop')).top);
     }
+    expect(playTops, hasLength(1));
+  });
+
+  testWidgets('no overflow at 2.0× for every soundscape', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    final app = AppHarness(catalog: realCatalog());
+    await app.pump(tester);
+
+    for (final id in soundscapeIds) {
+      _bodyScroll(tester).jumpTo(0);
+      app.settings.selectSoundscape(id);
+      await _pumpPage(tester);
+
+      expect(tester.takeException(), isNull, reason: id);
+      final name = tester.getRect(_inHero(soundscapeName(id)));
+      expect(name.left, greaterThanOrEqualTo(0), reason: id);
+      expect(name.right, lessThanOrEqualTo(393), reason: id);
+      for (final identifier in [
+        for (final scape in soundscapeIds) 'soundscape-$scape',
+        'soundscapeHero',
+        'playStop',
+        'openTimer',
+        'openAdjust',
+      ]) {
+        expect(
+          find.bySemanticsIdentifier(identifier),
+          findsOneWidget,
+          reason: '$id $identifier',
+        );
+      }
+      await tester.ensureVisible(_key('openAdjust'));
+      await tester.pump();
+      expect(_key('openAdjust').hitTestable(), findsOneWidget, reason: id);
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('the header shows the lockup with the fiatsonus label and '
+      'keeps the long press', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = AppHarness();
+    await app.pump(tester);
+
+    expect(find.bySemanticsLabel('fiatsonus'), findsOneWidget);
+    final title = tester.getRect(_key('appTitle'));
+    expect(title.width, greaterThanOrEqualTo(48));
+    expect(title.height, greaterThanOrEqualTo(48));
+    semantics.dispose();
+  });
+
+  group('wave and level', () {
+    testWidgets('the wave moves only while playing', (tester) async {
+      final app = AppHarness();
+      await app.pump(tester);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await app.play(tester);
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+      await tester.tap(_key('playStop'));
+      await tester.pump();
+      app.rig.engine.push(const EngineStateChanged(playing: false));
+      await tester.pump();
+      await tester.pump(AppMotion.settle + const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(app.rig.phase.name, 'idle');
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('the wave stops while the debug page covers it', (
+      tester,
+    ) async {
+      final app = AppHarness();
+      await app.pump(tester);
+      await app.play(tester);
+      expect(app.rig.engine.levelSwitches, [true]);
+
+      await tester.longPress(_key('appTitle'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(_key('stats'), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(app.rig.engine.levelSwitches, [true, false]);
+
+      await tester.pageBack();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(app.rig.engine.levelSwitches, [true, false, true]);
+    });
+
+    testWidgets('no frame while the app is hidden', (tester) async {
+      addTearDown(() {
+        tester.binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      });
+      final app = AppHarness();
+      await app.pump(tester);
+      await app.play(tester);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(app.rig.engine.levelSwitches, [true, false]);
+    });
+
+    testWidgets('the level is on only while the playing wave can be seen', (
+      tester,
+    ) async {
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final app = AppHarness();
+      final switches = app.rig.engine.levelSwitches;
+      await app.pump(tester);
+      expect(switches, isEmpty);
+
+      await app.play(tester);
+      expect(switches, [true]);
+      app.rig.engine.push(const EngineLevel(-16));
+      await tester.pump();
+      expect(app.rig.handler.level.value, -16);
+
+      await app.openTimer(tester);
+      expect(_key('timer-30'), findsOneWidget);
+      expect(switches, [true]);
+      await tester.tapAt(const Offset(196, 40));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_key('timer-30'), findsNothing);
+      expect(switches, [true]);
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(switches, [true, false]);
+      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+      await tester.pump();
+      expect(switches, [true, false, true]);
+
+      await tester.tap(_key('playStop'));
+      await tester.pump();
+      app.rig.engine.push(const EngineStateChanged(playing: false));
+      await tester.pump();
+      expect(switches.last, isFalse);
+      expect(app.rig.handler.level.value, isNull);
+    });
   });
 
   group('accessibility', () {
@@ -662,7 +737,7 @@ void main() {
 
     testWidgets('guidelines pass while idle', (tester) async {
       final semantics = tester.ensureSemantics();
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
       await expectGuidelines(tester);
       semantics.dispose();
@@ -672,12 +747,14 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      final app = _App();
+      final app = AppHarness();
       await app.pump(tester);
-      await tester.tap(_key('timer-30'));
-      await tester.pump();
+      app.settings.setSleepTimer(const Duration(minutes: 30));
       await app.play(tester);
       expect(_text(tester, 'timerEnd'), startsWith('Ends at'));
+      // Play turned into Stop: let the button finish its transition so the
+      // settled colours are judged.
+      await tester.pump(AppMotion.medium);
       await expectGuidelines(tester);
       semantics.dispose();
     });
@@ -686,32 +763,15 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      final app = _App();
+      final app = AppHarness(catalog: realCatalog());
       await app.pump(tester);
-
-      for (final id in [
-        for (final scape in _twoScapes.keys) 'soundscape-$scape',
-        for (final c in kSleepTimerChoices) 'timer-${c.inMinutes}',
-        for (final spec in _twoScapes['waterfall']!) 'param-${spec.id}',
-        'resetParams',
-        'playStop',
-      ]) {
-        expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
-      }
-      semantics.dispose();
-    });
-
-    testWidgets('every real soundscape chip and City slider identifier is in '
-        'the semantics tree', (tester) async {
-      final semantics = tester.ensureSemantics();
-      final app = _App(catalog: _realCatalog());
-      await app.pump(tester);
-      app.settings.selectSoundscape('city');
-      await tester.pump();
 
       for (final id in [
         for (final scape in soundscapeIds) 'soundscape-$scape',
-        for (final spec in app.catalog['city']!) 'param-${spec.id}',
+        'soundscapeHero',
+        'playStop',
+        'openTimer',
+        'openAdjust',
       ]) {
         expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
       }

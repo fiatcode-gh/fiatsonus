@@ -1,7 +1,7 @@
 import 'engine_stats.dart';
 
 /// Messages from the UI isolate to the engine isolate (PLAN 4.3): plain
-/// lists of `String`, `int` and `double`.
+/// lists of `String`, `int`, `double` and `bool`.
 abstract final class EngineCommand {
   static List<Object> start(String soundscapeId, Duration fade) => [
     'start',
@@ -20,6 +20,8 @@ abstract final class EngineCommand {
     String paramId,
     double value,
   ) => ['param', soundscapeId, paramId, value];
+
+  static List<Object> level({required bool on}) => ['level', on];
 }
 
 /// Messages from the engine isolate to the UI isolate (PLAN 4.3).
@@ -39,6 +41,7 @@ sealed class EngineEvent {
         when fields.length == 9 && fields.every((f) => f is int) =>
       EngineStatsEvent(EngineStats.fromFields(fields)),
     ['error', final String message] => EngineError(message),
+    ['level', final double dbfs] => EngineLevel(dbfs),
     _ => null,
   };
 }
@@ -72,6 +75,16 @@ final class EngineStatsEvent extends EngineEvent {
 
   @override
   List<Object> encode() => ['stats', ...stats.toFields()];
+}
+
+/// The output level of one window, in dBFS (−100 dBFS at silence).
+final class EngineLevel extends EngineEvent {
+  const EngineLevel(this.dbfs);
+
+  final double dbfs;
+
+  @override
+  List<Object> encode() => ['level', dbfs];
 }
 
 /// The sink failed; [message] describes the error.

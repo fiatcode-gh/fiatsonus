@@ -26,9 +26,9 @@ void main() {
       expect(
         await _stdout(
           'ui_node_bounds soundscape-city',
-          fixture: 'picker_start.xml',
+          fixture: 'main_screen.xml',
         ),
-        '[1011,374][1036,506]',
+        '[636,1500][684,1548]',
       );
     });
 
@@ -36,9 +36,9 @@ void main() {
       expect(
         await _stdout(
           'ui_node_bounds Play dev.fiatcode.fiatsonus',
-          fixture: 'picker_start.xml',
+          fixture: 'main_screen.xml',
         ),
-        '[44,1900][1036,2032]',
+        '[444,1700][636,1892]',
       );
     });
 
@@ -46,7 +46,7 @@ void main() {
       expect(
         await _stdout(
           'ui_node_bounds Play com.example.other',
-          fixture: 'picker_start.xml',
+          fixture: 'main_screen.xml',
         ),
         '',
       );
@@ -54,26 +54,22 @@ void main() {
 
     test('prints nothing for an unknown label', () async {
       expect(
-        await _stdout('ui_node_bounds nowhere', fixture: 'picker_start.xml'),
+        await _stdout('ui_node_bounds nowhere', fixture: 'main_screen.xml'),
         '',
       );
     });
   });
 
-  group('ui_row_reveal', () {
-    for (final (label, fixture, expected) in [
-      ('soundscape-city', 'picker_start.xml', 'end 440'),
-      ('soundscape-city', 'picker_end.xml', 'none'),
-      ('soundscape-city', 'picker_absent.xml', 'unknown 440'),
-      ('soundscape-city', 'picker_none.xml', 'norow'),
-      ('soundscape-waterfall', 'picker_start.xml', 'none'),
-      ('soundscape-waterfall', 'picker_end.xml', 'start 440'),
+  group('ui_sheet_for', () {
+    for (final (label, expected) in [
+      ('timer-30', 'openTimer'),
+      ('param-height', 'openAdjust'),
+      ('resetParams', 'openAdjust'),
+      ('soundscape-city', ''),
+      ('Play', ''),
     ]) {
-      test('$label on $fixture prints $expected', () async {
-        expect(
-          await _stdout('ui_row_reveal $label 1080', fixture: fixture),
-          expected,
-        );
+      test("$label prints '$expected'", () async {
+        expect(await _stdout('ui_sheet_for $label'), expected);
       });
     }
   });

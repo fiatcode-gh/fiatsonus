@@ -1,0 +1,150 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'app_theme.dart';
+
+/// Equal-width cells in rows, as many columns as fit [minCellWidth] scaled
+/// by the text scale of [fontSize]; never fewer than 1 or more than children.
+final class ChoiceGrid extends StatelessWidget {
+  const ChoiceGrid({
+    super.key,
+    required this.minCellWidth,
+    required this.fontSize,
+    required this.children,
+  });
+
+  final double minCellWidth;
+  final double fontSize;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns =
+            ((constraints.maxWidth + AppSpace.s) /
+                    (minCellWidth * scale + AppSpace.s))
+                .floor()
+                .clamp(1, children.length);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpace.s,
+          children: [
+            for (var start = 0; start < children.length; start += columns)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppSpace.s,
+                  children: [
+                    for (var i = start; i < start + columns; i++)
+                      Expanded(
+                        child: i < children.length
+                            ? children[i]
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One choice of a group, its content centred: a seed dot and border mark
+/// the selected one.
+final class ChoiceTile extends StatelessWidget {
+  const ChoiceTile({
+    super.key,
+    required this.identifier,
+    required this.label,
+    this.semanticsLabel,
+    required this.selected,
+    required this.onTap,
+  });
+
+  /// The Semantics identifier (Android's resource-id).
+  final String identifier;
+
+  /// The visible text.
+  final String label;
+
+  /// The spoken text when it differs from [label].
+  final String? semanticsLabel;
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppSize.tileRadius),
+      side: selected
+          ? BorderSide(color: scheme.primary, width: AppSize.selectedBorder)
+          : BorderSide.none,
+    );
+    final base = theme.textTheme.labelLarge;
+    return Semantics(
+      container: true,
+      identifier: identifier,
+      button: true,
+      selected: selected,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: selected
+              ? scheme.surfaceContainerHigh
+              : scheme.surfaceContainer,
+          shape: shape,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: shape,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: AppSize.chipHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s,
+                  vertical: AppSpace.s,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: AppSpace.s,
+                  children: [
+                    if (selected)
+                      SizedBox.square(
+                        dimension: AppSize.seedDot,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    Flexible(
+                      child: Text(
+                        label,
+                        semanticsLabel: semanticsLabel,
+                        textAlign: TextAlign.center,
+                        style: base?.copyWith(
+                          color: selected
+                              ? scheme.onSurface
+                              : scheme.onSurfaceVariant,
+                          fontWeight: selected ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

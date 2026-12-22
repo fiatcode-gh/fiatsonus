@@ -14,6 +14,9 @@ abstract interface class EngineClient {
   void stop(String soundscapeId, {required Duration fade});
 
   void setParam(String soundscapeId, String paramId, double value);
+
+  /// Switches the engine's level measurement and its `level` events on or off.
+  void setLevelReporting({required bool on});
 }
 
 /// Entry point of the engine isolate; receives the boot list of
@@ -159,6 +162,10 @@ final class IsolateEngineClient implements EngineClient {
   @override
   void setParam(String soundscapeId, String paramId, double value) =>
       _commands.send(EngineCommand.param(soundscapeId, paramId, value));
+
+  @override
+  void setLevelReporting({required bool on}) =>
+      _commands.send(EngineCommand.level(on: on));
 
   /// Kills the engine isolate and closes [events].
   Future<void> dispose() async {

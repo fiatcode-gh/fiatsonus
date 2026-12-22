@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:fiatsonus/src/engine/device_sink.dart';
 import 'package:fiatsonus/src/engine/engine_host.dart';
 import 'package:fiatsonus/src/engine/engine_protocol.dart';
 import 'package:fiatsonus/src/engine/engine_stats.dart';
+import 'package:fiatsonus/src/engine/level_meter.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,6 +70,18 @@ final class _Rig {
     for (final e in events)
       if (e[0] != 'stats') e,
   ];
+
+  /// Each level event with the index of the chunk whose write emitted it.
+  List<(int, double)> get levels => [
+    for (var i = 0; i < events.length; i++)
+      if (EngineEvent.decode(events[i]) case EngineLevel(:final dbfs))
+        (framesAtEvent[i] ~/ kChunkFrames, dbfs),
+  ];
+
+  List<String> get levelLogs => [
+    for (final l in logs)
+      if (l.startsWith('FLEVEL')) l,
+  ];
 }
 
 Master _twinMaster() {
@@ -125,6 +140,22 @@ void _expectTwin(
 bool _allZero(Int16List chunk) => chunk.every((s) => s == 0);
 
 bool _anyNonZero(Iterable<Int16List> chunks) => chunks.any((c) => !_allZero(c));
+
+/// The RMS level in dBFS of [chunks] taken together, floored like the meter.
+double _rmsDbfs(Iterable<Int16List> chunks) {
+  var sum = 0;
+  var n = 0;
+  for (final chunk in chunks) {
+    for (final s in chunk) {
+      sum += s * s;
+    }
+    n += chunk.length;
+  }
+  return math.max(
+    kLevelFloorDbfs,
+    10 * math.log(sum / n / (32768.0 * 32768.0)) / math.ln10,
+  );
+}
 
 int _logFrames(String line) =>
     int.parse(RegExp(r' frames=(\d+) ').firstMatch(line)!.group(1)!);
@@ -412,6 +443,109 @@ void main() {
     expect(rig.stats.last.underruns, 5);
     expect(rig.stats.last.starvedMicros, 1500);
     expect(rig.stats.last.sessions, 2);
+  });
+
+  test('level reporting is off by default', () async {
+    final rig = _Rig()
+      ..play({
+        12: [stop],
+      });
+    rig.host.handle(start);
+    await rig.host.settled;
+
+    expect(rig.levels, isEmpty);
+    expect(rig.levelLogs, isEmpty);
+  });
+
+  test('level on: one level per window and one FLEVEL on', () async {
+    final on = EngineCommand.level(on: true);
+    final rig = _Rig()
+      ..play({
+        0: [on],
+        3: [on],
+        12: [stop],
+      });
+    rig.host.handle(start);
+    await rig.host.settled;
+
+    final levels = [
+      for (final level in rig.levels)
+        if (level.$1 <= 11) level,
+    ];
+    expect([for (final l in levels) l.$1], [2, 4, 6, 8, 10]);
+    for (final (last, dbfs) in levels) {
+      final expected = _rmsDbfs(rig.sink.writes.sublist(last - 1, last + 1));
+      expect(dbfs, closeTo(expected, 1e-9), reason: 'window ending $last');
+    }
+    expect(rig.levelLogs, ['FLEVEL on']);
+  });
+
+  test('level off stops the events and logs once', () async {
+    final rig = _Rig()
+      ..play({
+        0: [EngineCommand.level(on: true)],
+        4: [EngineCommand.level(on: false)],
+        6: [EngineCommand.level(on: false)],
+        20: [stop],
+      });
+    rig.host.handle(start);
+    await rig.host.settled;
+
+    expect([for (final l in rig.levels) l.$1], [2, 4]);
+    expect(rig.levelLogs, ['FLEVEL on', 'FLEVEL off']);
+  });
+
+  test('switching level reporting changes no written sample', () async {
+    final plain = _Rig()
+      ..play({
+        16: [stop],
+      });
+    final switched = _Rig()
+      ..play({
+        2: [EngineCommand.level(on: true)],
+        7: [EngineCommand.level(on: false)],
+        10: [EngineCommand.level(on: true)],
+        16: [stop],
+      });
+    for (final rig in [plain, switched]) {
+      rig.host.handle(start);
+      await rig.host.settled;
+    }
+
+    expect(switched.levels, isNotEmpty);
+    expect(switched.sink.writes.length, plain.sink.writes.length);
+    for (var i = 0; i < plain.sink.writes.length; i++) {
+      expect(
+        listEquals(switched.sink.writes[i], plain.sink.writes[i]),
+        isTrue,
+        reason: 'chunk $i',
+      );
+    }
+  });
+
+  test('malformed level commands do nothing', () async {
+    final script = <int, List<List<Object>>>{
+      12: [stop],
+    };
+    final plain = _Rig()..play(script);
+    final malformed = _Rig()
+      ..play({
+        1: [
+          ['level'],
+          ['level', 'on'],
+          ['level', 1],
+          ['level', true, 1],
+        ],
+        ...script,
+      });
+    for (final rig in [plain, malformed]) {
+      rig.host.handle(start);
+      await rig.host.settled;
+    }
+
+    expect(malformed.levelLogs, isEmpty);
+    expect(malformed.levels, isEmpty);
+    expect(malformed.nonStats, plain.nonStats);
   });
 
   test('start and stop honour their fades', () async {

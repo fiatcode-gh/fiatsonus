@@ -68,6 +68,9 @@ final class PlaybackHandler extends BaseAudioHandler {
   final ValueNotifier<PlaybackPhase> _phase = ValueNotifier(PlaybackPhase.idle);
   final ValueNotifier<EngineStats?> _stats = ValueNotifier(null);
   final ValueNotifier<String?> _lastError = ValueNotifier(null);
+  final ValueNotifier<double?> _level = ValueNotifier(null);
+  bool _levelDemand = false;
+  bool _levelOn = false;
 
   /// The user's intent.
   bool _want = false;
@@ -97,6 +100,25 @@ final class PlaybackHandler extends BaseAudioHandler {
   ValueListenable<PlaybackPhase> get phase => _phase;
   ValueListenable<EngineStats?> get stats => _stats;
   ValueListenable<String?> get lastError => _lastError;
+
+  /// The output level of the latest window in dBFS while level reporting is
+  /// on; null while it is off and before its first window.
+  ValueListenable<double?> get level => _level;
+
+  /// Whether the UI shows something that follows [level] (PLAN D12). Level
+  /// reporting is on exactly while this is true and the phase is playing.
+  void setLevelDemand(bool demand) {
+    _levelDemand = demand;
+    _syncLevel();
+  }
+
+  void _syncLevel() {
+    final on = _levelDemand && _phase.value == PlaybackPhase.playing;
+    if (on == _levelOn) return;
+    _levelOn = on;
+    if (!on) _level.value = null;
+    _engine.setLevelReporting(on: on);
+  }
 
   /// The sleep-timer choice; `Duration.zero` is Off.
   ValueListenable<Duration> get sleepTimer => _sleepTimer;
@@ -355,6 +377,7 @@ final class PlaybackHandler extends BaseAudioHandler {
     if (_phase.value == phase) return;
     _phase.value = phase;
     _log('FSTATE phase=${phase.name}');
+    _syncLevel();
   }
 
   void _onEngineEvent(EngineEvent event) {
@@ -370,6 +393,8 @@ final class PlaybackHandler extends BaseAudioHandler {
         _finish();
       case EngineReady():
         break;
+      case EngineLevel(:final dbfs):
+        if (_levelOn) _level.value = dbfs;
     }
   }
 

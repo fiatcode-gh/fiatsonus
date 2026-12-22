@@ -6,6 +6,7 @@ import 'device_sink.dart';
 import 'engine_log.dart';
 import 'engine_protocol.dart';
 import 'engine_stats.dart';
+import 'level_meter.dart';
 import 'metered_sink.dart';
 
 /// The engine isolate's controller: owns [Master], [SinkPump] and the sink,
@@ -19,7 +20,15 @@ final class EngineHost {
   final void Function(String line) _log;
   final int Function() _now;
   final Master _master;
-  final MeteredSink _metered;
+  late final LevelMeter _meter = LevelMeter(
+    sampleRate: _rate,
+    onLevel: (dbfs) => _emit(EngineLevel(dbfs).encode()),
+  );
+  late final MeteredSink _metered = MeteredSink(
+    _sink,
+    nowMicros: _now,
+    level: _meter,
+  );
   late final SinkPump _pump = SinkPump(
     _master,
     _metered,
@@ -54,8 +63,7 @@ final class EngineHost {
     this._emit,
     this._log,
     this._now,
-  ) : _master = Master(sampleRate: _rate, seed: seed),
-      _metered = MeteredSink(_sink, nowMicros: _now) {
+  ) : _master = Master(sampleRate: _rate, seed: seed) {
     for (final id in soundscapeIds) {
       _master.add(createSoundscape(id)!);
     }
@@ -87,6 +95,10 @@ final class EngineHost {
         _master.stop(id, fade: Duration(milliseconds: fadeMs));
       case ['param', final String id, final String paramId, final double v]:
         _master.setParam(id, paramId, v);
+      case ['level', final bool on]:
+        if (on == _meter.on) return;
+        _meter.on = on;
+        _log(on ? 'FLEVEL on' : 'FLEVEL off');
     }
   }
 

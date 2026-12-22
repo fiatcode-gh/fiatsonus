@@ -2,14 +2,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../playback/playback_handler.dart';
 import '../playback/sleep_timer.dart';
-import '../playback/soundscape_names.dart';
 import '../settings/settings_controller.dart';
+import 'adjust_sheet.dart';
 import 'app_theme.dart';
 import 'debug_page.dart';
+import 'level_demand.dart';
 import 'play_stop_button.dart';
+import 'seed_wave.dart';
+import 'soundscape_hero.dart';
+import 'timer_sheet.dart';
 
-/// The app's screen: soundscape picker, sleep timer, sliders and reset in
-/// one list, with the status line and Play/Stop pinned at the bottom.
+/// The app's screen: the selected soundscape as the hero, the seed wave,
+/// the round Play/Stop, the status line and the controls that open the
+/// timer and adjust sheets; it scrolls only when large text needs it.
 final class MainScreen extends StatelessWidget {
   const MainScreen({
     super.key,
@@ -34,258 +39,321 @@ final class MainScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: GestureDetector(
-        key: const Key('appTitle'),
-        behavior: HitTestBehavior.opaque,
-        onLongPress: () => _openDebugPage(context),
-        child: const SizedBox(
-          height: kToolbarHeight,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text('fiatsonus'),
+      // One node: the lockup's label names the long-press target.
+      title: MergeSemantics(
+        child: GestureDetector(
+          key: const Key('appTitle'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () => _openDebugPage(context),
+          child: SizedBox(
+            height: AppSize.appBar,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Image.asset(
+                'assets/brand/lockup_on_dark.png',
+                width: AppSize.lockupWidth,
+                height: AppSize.lockupHeight,
+                semanticLabel: 'fiatsonus',
+              ),
+            ),
           ),
         ),
       ),
     ),
-    body: ListenableBuilder(
-      listenable: Listenable.merge([
-        settings,
-        handler.phase,
-        handler.sleepTimer,
-        handler.sleepTimerEnd,
-      ]),
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(AppSpace.m),
-        children: [
-          ..._soundscapeSection(),
-          const SizedBox(height: AppSpace.m),
-          ..._timerSection(context),
-          const SizedBox(height: AppSpace.m),
-          for (final spec in settings.params)
-            _ParamSlider(
-              id: spec.id,
-              label: spec.label,
-              value: settings.value(spec.id),
-              settings: settings,
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              container: true,
-              identifier: 'resetParams',
-              child: TextButton(
-                key: const Key('resetParams'),
-                onPressed: settings.resetParams,
-                child: const Text('Reset to defaults'),
+    body: SafeArea(
+      top: false,
+      child: CustomScrollView(
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, AppSpace.l, 0, AppSpace.m),
+              child: Column(
+                children: [
+                  SoundscapeHero(settings: settings),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+                    // Around the wave itself, so its ticker mode decides.
+                    child: LevelDemand(
+                      handler: handler,
+                      child: ValueListenableBuilder(
+                        valueListenable: handler.phase,
+                        builder: (_, phase, _) => SeedWave(
+                          playing: phase == PlaybackPhase.playing,
+                          level: handler.level,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  PlayStopButton(handler: handler, round: true),
+                  const SizedBox(height: AppSpace.m),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+                    child: _StatusLine(handler: handler),
+                  ),
+                  const SizedBox(height: AppSpace.l),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+                    child: _SheetControls(handler: handler, settings: settings),
+                  ),
+                ],
               ),
             ),
           ),
         ],
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.m),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _StatusLine(handler: handler),
-            const SizedBox(height: AppSpace.s),
-            PlayStopButton(handler: handler),
-          ],
-        ),
       ),
     ),
   );
+}
 
-  List<Widget> _soundscapeSection() => [
-    const _SectionLabel('Soundscape'),
-    SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        spacing: AppSpace.s,
-        children: [
-          for (final id in settings.catalog.keys)
-            Semantics(
-              container: true,
-              identifier: 'soundscape-$id',
-              child: ChoiceChip(
-                key: Key('soundscape-$id'),
-                showCheckmark: false,
-                label: Text(soundscapeName(id)),
-                selected: id == settings.soundscapeId,
-                onSelected: (_) => settings.selectSoundscape(id),
-              ),
-            ),
-        ],
-      ),
-    ),
-  ];
+/// The controls that open the sleep-timer sheet, showing the choice, and
+/// the adjust sheet, showing whether the sound is at its defaults.
+final class _SheetControls extends StatelessWidget {
+  const _SheetControls({required this.handler, required this.settings});
 
-  List<Widget> _timerSection(BuildContext context) {
-    final choice = handler.sleepTimer.value;
-    final end = handler.sleepTimerEnd.value;
-    final endText = end != null
-        ? 'Ends at ${formatClockTime(end, use24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}'
-        : choice != Duration.zero
-        ? 'Starts with playback'
-        : null;
-    return [
-      const _SectionLabel('Sleep timer'),
-      Wrap(
-        spacing: AppSpace.s,
-        children: [
-          for (final c in kSleepTimerChoices)
-            Semantics(
-              container: true,
-              identifier: 'timer-${c.inMinutes}',
-              child: ChoiceChip(
-                key: Key('timer-${c.inMinutes}'),
-                showCheckmark: false,
-                label: Text(
-                  sleepTimerLabel(c),
-                  semanticsLabel: sleepTimerSemanticsLabel(c),
-                ),
-                selected: c == choice,
-                onSelected: (_) => settings.setSleepTimer(c),
-              ),
-            ),
-        ],
-      ),
-      if (endText != null)
-        _Note(
-          endText,
-          textKey: const Key('timerEnd'),
-          style: Theme.of(context).textTheme.bodyMedium,
+  final PlaybackHandler handler;
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: AppSpace.l,
+    runSpacing: AppSpace.s,
+    children: [
+      ValueListenableBuilder(
+        valueListenable: handler.sleepTimer,
+        builder: (context, choice, _) => _QuietControl(
+          id: 'openTimer',
+          icon: Icons.timer_outlined,
+          caption: 'Sleep timer',
+          value: sleepTimerLabel(choice),
+          spoken: 'Sleep timer, ${sleepTimerSemanticsLabel(choice)}',
+          active: choice != Duration.zero,
+          onPressed: () =>
+              showTimerSheet(context, handler: handler, settings: settings),
         ),
-    ];
+      ),
+      _AdjustControl(settings: settings),
+    ],
+  );
+}
+
+/// The Adjust sound control. It listens to [settings] but rebuilds only
+/// when the selected soundscape's sound moves to or from its defaults, so
+/// a slider drag does not rebuild it on every step.
+final class _AdjustControl extends StatefulWidget {
+  const _AdjustControl({required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  State<_AdjustControl> createState() => _AdjustControlState();
+}
+
+final class _AdjustControlState extends State<_AdjustControl> {
+  late bool _atDefaults = _compute();
+
+  // Exact equality: a reset writes each default itself, and a stored
+  // default decodes to the same double.
+  bool _compute() => widget.settings.params.every(
+    (p) => widget.settings.value(p.id) == p.defaultValue,
+  );
+
+  void _onSettings() {
+    final now = _compute();
+    if (now != _atDefaults) setState(() => _atDefaults = now);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settings.addListener(_onSettings);
+  }
+
+  @override
+  void dispose() {
+    widget.settings.removeListener(_onSettings);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = _atDefaults ? 'Default' : 'Custom';
+    return _QuietControl(
+      id: 'openAdjust',
+      icon: Icons.tune,
+      caption: 'Adjust sound',
+      value: value,
+      spoken: 'Adjust sound, $value',
+      onPressed: () => showAdjustSheet(context, settings: widget.settings),
+    );
   }
 }
 
-/// A section heading in the list.
-final class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
+/// A borderless main-screen control: a small icon beside a caption and a
+/// value. Amber marks [active] (a set timer).
+final class _QuietControl extends StatelessWidget {
+  const _QuietControl({
+    required this.id,
+    required this.icon,
+    required this.caption,
+    required this.value,
+    required this.spoken,
+    required this.onPressed,
+    this.active = false,
+  });
 
-  final String text;
+  /// The semantics identifier and the key.
+  final String id;
+  final IconData icon;
+  final String caption;
+  final String value;
+
+  /// TalkBack's and uiautomator's label.
+  final String spoken;
+  final VoidCallback onPressed;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.xs),
-      child: Text(
-        text,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
+    final scheme = theme.colorScheme;
+    return Semantics(
+      container: true,
+      identifier: id,
+      child: TextButton(
+        key: Key(id),
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.onSurface,
+          minimumSize: const Size(0, AppSize.controlHeight),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm,
+            vertical: AppSpace.xs,
+          ),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(
+              Radius.circular(AppSize.controlRadius),
+            ),
+          ),
+        ),
+        onPressed: onPressed,
+        child: Semantics(
+          label: spoken,
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: AppSize.controlIcon,
+                color: active ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppSpace.s),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      caption,
+                      style: theme.textTheme.labelMedium!.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: theme.textTheme.labelLarge!.copyWith(
+                        color: active ? scheme.primary : scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// A secondary line under a group of chips; [textKey] goes on its `Text`.
-final class _Note extends StatelessWidget {
-  const _Note(this.text, {this.textKey, required this.style});
-
-  final String text;
-  final Key? textKey;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: AppSpace.xs),
-    child: Text(
-      text,
-      key: textKey,
-      style: style?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-}
-
-/// One param: its visible label beside a slider that plays live and is
-/// written when the change ends.
-final class _ParamSlider extends StatelessWidget {
-  const _ParamSlider({
-    required this.id,
-    required this.label,
-    required this.value,
-    required this.settings,
-  });
-
-  final String id;
-  final String label;
-  final double value;
-  final SettingsController settings;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      SizedBox(
-        width: AppSize.paramLabel,
-        child: ExcludeSemantics(child: Text(label)),
-      ),
-      Expanded(
-        child: Semantics(
-          container: true,
-          identifier: 'param-$id',
-          child: Slider(
-            key: Key('param-$id'),
-            value: value,
-            label: label,
-            semanticFormatterCallback: (v) => '${(v * 100).round()} %',
-            onChanged: (v) => settings.setParam(id, v),
-            onChangeEnd: (_) => settings.commitParams(),
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-/// The playback state in words, and the last error when there is one.
+/// The playback state in words, the sleep timer's end when one is set, and
+/// the last error when there is one.
 final class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.handler});
 
   final PlaybackHandler handler;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ValueListenableBuilder(
-          valueListenable: handler.phase,
-          builder: (context, phase, _) => Text(
-            _statusText(phase),
-            key: const Key('status'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge,
-          ),
-        ),
-        ValueListenableBuilder(
-          valueListenable: handler.lastError,
-          builder: (context, error, _) => error == null
-              ? const SizedBox.shrink()
-              : Text(
-                  error,
-                  key: const Key('statusError'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      handler.phase,
+      handler.lastError,
+      handler.sleepTimerEnd,
+    ]),
+    builder: (context, _) {
+      final theme = Theme.of(context);
+      final word = _statusText(handler.phase.value);
+      final error = handler.lastError.value;
+      final end = handler.sleepTimerEnd.value;
+      final endText = end != null
+          ? 'Ends at ${formatClockTime(end, use24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}'
+          : null;
+      final wordStyle = theme.textTheme.labelLarge?.copyWith(
+        color: theme.colorScheme.onSurface,
+      );
+      final secondary = theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (word == null)
+            // Holds one status line's height while idle, so nothing moves
+            // when playback starts.
+            Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Text('Playing', style: wordStyle),
+            )
+          else
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.s,
+              runSpacing: AppSpace.xs,
+              children: [
+                Text(word, key: const Key('status'), style: wordStyle),
+                if (endText != null) ...[
+                  ExcludeSemantics(child: Text('·', style: secondary)),
+                  Text(endText, key: const Key('timerEnd'), style: secondary),
+                ],
+              ],
+            ),
+          if (error != null)
+            Text(
+              error,
+              key: const Key('statusError'),
+              textAlign: TextAlign.center,
+              maxLines: AppSize.statusErrorLines,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
-String _statusText(PlaybackPhase phase) => switch (phase) {
-  PlaybackPhase.idle => 'Ready',
+/// The playback state in words, or null while idle.
+String? _statusText(PlaybackPhase phase) => switch (phase) {
+  PlaybackPhase.idle => null,
   PlaybackPhase.playing => 'Playing',
   PlaybackPhase.interrupted => 'Paused by another app',
   PlaybackPhase.stopping => 'Fading out',

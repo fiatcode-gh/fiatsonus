@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fiatsonus/src/engine/level_meter.dart';
 import 'package:fiatsonus/src/engine/metered_sink.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,6 +73,19 @@ void main() {
     await sink.write(Int16List(4));
     await sink.write(Int16List(4));
     expect(sink.overlaps, 0);
+  });
+
+  test('hands each written chunk to its level meter', () async {
+    final levels = <double>[];
+    final meter = LevelMeter(sampleRate: 16000, onLevel: levels.add)..on = true;
+    final metered = MeteredSink(inner, nowMicros: () => now, level: meter);
+    await metered.start(sampleRate: 16000, channels: 2);
+    final chunk = Int16List(2048 * 2)..fillRange(0, 2048 * 2, 3277);
+    await metered.write(chunk);
+    expect(levels, isEmpty);
+    await metered.write(chunk);
+    expect(levels.single, closeTo(-20.0, 0.01));
+    expect(inner.writes.last, chunk);
   });
 
   test('a write entered while one is pending is an overlap', () async {

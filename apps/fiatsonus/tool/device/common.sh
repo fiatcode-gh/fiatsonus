@@ -64,48 +64,17 @@ ui_node_bounds() {
       (pkg == "" || attr("package") == pkg) { print attr("bounds"); exit }' || true
 }
 
-# The narrowest picker chip, in px, that ui_tap.sh taps without scrolling the
-# row first: a chip at the row's edge shows only its visible part.
-UI_MIN_CHIP_PX=96
+# Seconds ui_tap.sh waits for a sheet to open or close, and between dumps.
+UI_SETTLE_S=${FIATSONUS_UI_SETTLE_S:-1}
 
-# ui_row_reveal <label> <screen width px>: reads a uiautomator dump on stdin
-# and says how to bring the picker chip <label> on screen. Prints `none` when
-# the chip is at least UI_MIN_CHIP_PX wide; `end <y>` when it is narrower and
-# right of the screen centre (swipe the row toward its end); `start <y>` when
-# narrower and left of it; `unknown <y>` when it is absent but other
-# soundscape-* chips are there; `norow` when no soundscape-* node is. <y> is
-# the vertical centre of the first soundscape-* node.
-ui_row_reveal() {
-  grep -o '<node [^>]*>' | awk -v label="$1" -v width="$2" -v min="$UI_MIN_CHIP_PX" '
-    function attr(name) {
-      if (match($0, " " name "=\"[^\"]*\"")) {
-        return substr($0, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
-      }
-      return ""
-    }
-    # Sets b[1..4] to x1 y1 x2 y2 of the node.
-    function bounds(   s) {
-      s = attr("bounds")
-      gsub(/[^0-9]+/, " ", s)
-      split(substr(s, 2), b, " ")
-    }
-    index(attr("resource-id"), "soundscape-") == 1 && row == "" {
-      bounds()
-      row = int((b[2] + b[4]) / 2)
-    }
-    !found && (attr("text") == label || attr("content-desc") == label || attr("resource-id") == label) {
-      bounds()
-      found = 1
-      x1 = b[1]; x2 = b[3]
-    }
-    END {
-      if (found) {
-        if (x2 - x1 >= min) print "none"
-        else if ((x1 + x2) / 2 > width / 2) print "end " row
-        else print "start " row
-      } else if (row != "") print "unknown " row
-      else print "norow"
-    }' || true
+# ui_sheet_for <label>: the identifier of the main-screen control whose sheet
+# holds <label> (openTimer for timer-*, openAdjust for param-* and
+# resetParams); nothing for a label on the main screen itself.
+ui_sheet_for() {
+  case $1 in
+    timer-*) echo openTimer ;;
+    param-* | resetParams) echo openAdjust ;;
+  esac
 }
 
 # Device wall clock in seconds with a fraction, the format of `logcat -v epoch`.

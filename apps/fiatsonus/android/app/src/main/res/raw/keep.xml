@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- audio_service looks its notification icons up by name, so the release
-     resource shrinker cannot see they are used. -->
+<!-- audio_service looks its notification icons (its own audio_service_* drawables and the
+     app's ic_stat_fiatsonus status icon) up by name, so the release resource shrinker
+     cannot see they are used. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/audio_service_*" />
+    tools:keep="@drawable/audio_service_*,@drawable/ic_stat_fiatsonus" />

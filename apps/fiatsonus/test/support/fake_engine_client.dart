@@ -25,6 +25,10 @@ final class FakeEngineClient implements EngineClient {
   /// `param <id> <paramId> <value>`.
   final List<String> sent = [];
 
+  /// Every `setLevelReporting` switch, in call order; not in [calls] or
+  /// [sent].
+  final List<bool> levelSwitches = [];
+
   List<String> get ops => [for (final c in calls) c.op];
 
   /// Delivers [event] to listeners on a later microtask.
@@ -56,4 +60,7 @@ final class FakeEngineClient implements EngineClient {
     params.add((soundscapeId, paramId, value));
     sent.add('param $soundscapeId $paramId $value');
   }
+
+  @override
+  void setLevelReporting({required bool on}) => levelSwitches.add(on);
 }

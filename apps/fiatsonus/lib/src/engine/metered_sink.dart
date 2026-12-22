@@ -3,12 +3,14 @@ import 'dart:typed_data';
 import 'package:fiatsonus_engine/fiatsonus_engine.dart';
 
 import 'device_sink.dart';
+import 'level_meter.dart';
 
 /// Wraps a [DeviceSink] and measures render time, frames and overlapping
 /// writes (PLAN 4.5).
 final class MeteredSink implements AudioSink {
   final DeviceSink _inner;
   final int Function() _now;
+  final LevelMeter? _level;
   int _channels = 2;
   int? _chunkStartedAt;
   int _pending = 0;
@@ -17,8 +19,9 @@ final class MeteredSink implements AudioSink {
   int _frames = 0;
   int _overlaps = 0;
 
-  /// [nowMicros] defaults to a [Stopwatch].
-  MeteredSink(DeviceSink inner, {int Function()? nowMicros})
+  /// [nowMicros] defaults to a [Stopwatch]. [level], when given, measures
+  /// every written chunk after its render time was taken.
+  MeteredSink(DeviceSink inner, {int Function()? nowMicros, this._level})
     : _inner = inner,
       _now = nowMicros ?? _stopwatchClock();
 
@@ -61,6 +64,7 @@ final class MeteredSink implements AudioSink {
     _frames += interleaved.length ~/ _channels;
     if (_pending > 0) _overlaps++;
     _pending++;
+    _level?.add(interleaved);
     return _inner.write(interleaved).whenComplete(() => _pending--);
   }
 

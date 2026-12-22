@@ -29,27 +29,100 @@ void main() {
     expect(theme.brightness, Brightness.dark);
   });
 
-  test('the colour pairs the screens use reach a 4.5:1 contrast', () {
-    final pairs = {
+  void expectContrast(Map<String, (Color, Color)> pairs, double minimum) {
+    for (final MapEntry(key: name, value: (fg, bg)) in pairs.entries) {
+      expect(_contrast(fg, bg), greaterThanOrEqualTo(minimum), reason: name);
+    }
+  }
+
+  test('the text colour pairs reach a 4.5:1 contrast', () {
+    expectContrast({
       'onSurface/surface': (scheme.onSurface, scheme.surface),
-      'onSurfaceVariant/surface': (scheme.onSurfaceVariant, scheme.surface),
-      'onSecondaryContainer/secondaryContainer': (
-        scheme.onSecondaryContainer,
-        scheme.secondaryContainer,
+      'onSurface/surfaceContainer': (scheme.onSurface, scheme.surfaceContainer),
+      'onSurface/surfaceContainerHigh': (
+        scheme.onSurface,
+        scheme.surfaceContainerHigh,
       ),
+      'onSurface/surfaceContainerHighest': (
+        scheme.onSurface,
+        scheme.surfaceContainerHighest,
+      ),
+      'onSurfaceVariant/surface': (scheme.onSurfaceVariant, scheme.surface),
+      'onSurfaceVariant/surfaceContainer': (
+        scheme.onSurfaceVariant,
+        scheme.surfaceContainer,
+      ),
+      'primary/surface': (scheme.primary, scheme.surface),
       'onPrimary/primary': (scheme.onPrimary, scheme.primary),
       'error/surface': (scheme.error, scheme.surface),
-      'primary/surface': (scheme.primary, scheme.surface),
-    };
-    for (final MapEntry(key: name, value: (fg, bg)) in pairs.entries) {
-      expect(_contrast(fg, bg), greaterThanOrEqualTo(4.5), reason: name);
-    }
+      'error/surfaceContainer': (scheme.error, scheme.surfaceContainer),
+      'onSurface/surfaceContainerLow (sheet title)': (
+        scheme.onSurface,
+        scheme.surfaceContainerLow,
+      ),
+      'onSurfaceVariant/surfaceContainerLow (slider label)': (
+        scheme.onSurfaceVariant,
+        scheme.surfaceContainerLow,
+      ),
+      'primary/surfaceContainerLow (Reset)': (
+        scheme.primary,
+        scheme.surfaceContainerLow,
+      ),
+    }, 4.5);
   });
 
-  test('touch targets are padded and the play button is 72 dp high', () {
+  test('the non-text colour pairs reach a 3:1 contrast', () {
+    // The Play/Stop's ring, painted over its disc.
+    Color ring(double alpha) => Color.alphaBlend(
+      scheme.primary.withValues(alpha: alpha),
+      scheme.surfaceContainer,
+    );
+    expectContrast({
+      'primary/surface (selected marker)': (scheme.primary, scheme.surface),
+      'primary/surfaceContainerHigh (selected marker on a tile)': (
+        scheme.primary,
+        scheme.surfaceContainerHigh,
+      ),
+      'outline/surface (inactive track, unselected dot)': (
+        scheme.outline,
+        scheme.surface,
+      ),
+      'outline/surfaceContainerLow (inactive track in a sheet)': (
+        scheme.outline,
+        scheme.surfaceContainerLow,
+      ),
+      'primary/surfaceContainerLow (thumb, active track in a sheet)': (
+        scheme.primary,
+        scheme.surfaceContainerLow,
+      ),
+      'onSurfaceVariant/surfaceContainerLow (drag handle)': (
+        scheme.onSurfaceVariant,
+        scheme.surfaceContainerLow,
+      ),
+      'primary/surface (selected dot)': (scheme.primary, scheme.surface),
+      'primary/surfaceContainer (Play/Stop icon)': (
+        scheme.primary,
+        scheme.surfaceContainer,
+      ),
+      'onSurfaceVariant/surface (control icon)': (
+        scheme.onSurfaceVariant,
+        scheme.surface,
+      ),
+      for (final alpha in [
+        AppPlay.ringIdleAlpha,
+        AppPlay.ringPlayingAlpha,
+      ]) ...{
+        'ring $alpha/disc': (ring(alpha), scheme.surfaceContainer),
+        'ring $alpha/page': (ring(alpha), scheme.surface),
+      },
+    }, 3.0);
+  });
+
+  test('touch targets are padded and the play button is 64 dp high', () {
     expect(theme.materialTapTargetSize, MaterialTapTargetSize.padded);
     expect(theme.sliderTheme.showValueIndicator, ShowValueIndicator.never);
     final minimum = theme.filledButtonTheme.style!.minimumSize!.resolve({});
     expect(minimum!.height, AppSize.playButton);
+    expect(AppSize.playButton, 64);
   });
 }

@@ -197,6 +197,19 @@ void main() {
     }
   });
 
+  test('level reporting round-trips through the engine isolate', () async {
+    final client = await _spawn(fakeEngineMain);
+    addTearDown(client.dispose);
+
+    client.start(_scape, fade: _fade);
+    client.setLevelReporting(on: true);
+    final level = await client.events
+        .firstWhere((e) => e is EngineLevel)
+        .timeout(const Duration(seconds: 10));
+    expect((level as EngineLevel).dbfs, inInclusiveRange(-100.0, 0.0));
+    client.setLevelReporting(on: false);
+  });
+
   test('dispose closes events', () async {
     final client = await _spawn(fakeEngineMain);
     final rec = _Recorder(client);
