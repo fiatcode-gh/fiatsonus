@@ -323,6 +323,33 @@ dart test -t soak
 
 `out/` and `build/` are not committed.
 
+## Release
+
+Pushing a `v*` tag builds a signed Android App Bundle in GitHub Actions
+(`.github/workflows/release.yml`). To release:
+
+1. Set `version: <name>+<code>` in `apps/fiatsonus/pubspec.yaml` and merge it.
+   Google Play rejects a code it has seen, so the number after `+` must go up
+   with every upload.
+2. Tag that commit with the same version and push the tag:
+
+   ```sh
+   git tag -m "Release 1.0.0+1" v1.0.0+1 && git push origin v1.0.0+1
+   ```
+
+   A pushed `v*` tag cannot be moved or deleted: to fix a failed release, raise
+   the code and push a new tag.
+3. Download the `fiatsonus-<tag>-aab` artifact from the workflow run and upload
+   the `.aab` to Google Play by hand.
+
+The workflow signs with the upload key from four repository secrets:
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. A local
+release build is debug-signed unless `KEYSTORE_PATH` is set; then it needs the
+last three as environment variables too, and a missing or wrong key fails the
+build.
+
+The Play listing links to the privacy policy, [PRIVACY.md](PRIVACY.md).
+
 ## Design
 
 Recipes, interfaces and decisions live in
