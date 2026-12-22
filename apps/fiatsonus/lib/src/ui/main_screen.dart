@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../playback/playback_handler.dart';
 import '../playback/sleep_timer.dart';
 import '../settings/settings_controller.dart';
+import 'about_page.dart';
 import 'adjust_sheet.dart';
 import 'app_theme.dart';
 import 'debug_page.dart';
@@ -36,6 +37,10 @@ final class MainScreen extends StatelessWidget {
     ),
   );
 
+  void _openAboutPage(BuildContext context) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -59,6 +64,25 @@ final class MainScreen extends StatelessWidget {
           ),
         ),
       ),
+      // Puts the icon's edge on the page's margin.
+      actionsPadding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      actions: [
+        Semantics(
+          container: true,
+          identifier: 'openAbout',
+          // The icon carries the spoken label, so the tooltip is only shown.
+          child: Tooltip(
+            message: 'About',
+            excludeFromSemantics: true,
+            child: IconButton(
+              key: const Key('openAbout'),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              icon: const Icon(Icons.info_outline, semanticLabel: 'About'),
+              onPressed: () => _openAboutPage(context),
+            ),
+          ),
+        ),
+      ],
     ),
     body: SafeArea(
       top: false,
