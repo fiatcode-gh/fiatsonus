@@ -1,7 +1,8 @@
 # fiatsonus
 
-Ambient soundscapes for Android, made with code while they play. There are no
-recordings and no loops, and the app works fully offline.
+Ambient sound for Android with no audio files. Your phone makes every wave,
+cricket and passing car with code while you listen, so you can reshape each
+soundscape as it plays, and the app works fully offline.
 
 ![The Waterfall and Forest soundscapes playing, and the sliders for Ocean](docs/images/screenshots.png)
 
