@@ -35,6 +35,10 @@ Read from the sources that `hook/build.dart` compiles for Android with `no_xiph_
 
 Not compiled for Android here: the Xiph libraries, the VST3 host, OpenMPT and the other audio backends. `stb_vorbis` is not in the package.
 
+## Checked on the phone
+
+On the vivo I2219 (Android 16) with the release APK of `c6c9c73`, 2026-12-22: the page shows version 1.0.0 (1), playback continues while the coffee page opens in Chrome, the links open their addresses, the licence page lists SoLoud, Signalsmith and PFFFT, and the long press still opens the debug page. The privacy link answered 404 because `PRIVACY.md` was not on `main` yet. TalkBack was not tried.
+
 ## Traps
 
 - **The texts in `assets/licenses/` are copies.** When `flutter_soloud` is upgraded, compare them with the new sources and check the table again. `PFFFT.txt` is the first comment of `pffft.h` without its comment marks.
