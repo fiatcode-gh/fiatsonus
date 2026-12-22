@@ -156,8 +156,9 @@ hashes are unchanged. See [docs/decisions/city.md](docs/decisions/city.md).
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
 - `apps/fiatsonus`: the Android app (package `dev.fiatcode.fiatsonus`):
-  engine isolate, sink, playback service, main screen, hidden debug page,
-  settings, sleep timer, and the device tools under `tool/device/`.
+  engine isolate, sink, playback service, main screen, About page, hidden
+  debug page, settings, sleep timer, and the device tools under
+  `tool/device/`.
 - `docs/`: the design reference and the decision records.
 
 ## Checks
@@ -322,6 +323,34 @@ dart test -t soak
   and Stream meter 60 s, Ocean the whole window and judges hours.
 
 `out/` and `build/` are not committed.
+
+## Release
+
+Pushing a `v*` tag builds a signed Android App Bundle in GitHub Actions
+(`.github/workflows/release.yml`). To release:
+
+1. Set `version: <name>+<code>` in `apps/fiatsonus/pubspec.yaml` and merge it.
+   Google Play rejects a code it has seen, so the number after `+` must go up
+   with every upload.
+2. Tag that commit with the same version and push the tag:
+
+   ```sh
+   git tag -m "Release 1.0.0+1" v1.0.0+1 && git push origin v1.0.0+1
+   ```
+
+   A pushed `v*` tag cannot be moved or deleted. If a run fails because of a
+   secret or the network, correct that and re-run it. If the fix changes the
+   repository, raise the code and push a new tag.
+3. Download the `fiatsonus-<tag>-aab` artifact from the workflow run and upload
+   the `.aab` to Google Play by hand.
+
+The workflow signs with the upload key from four repository secrets:
+`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. A local
+release build is debug-signed unless `KEYSTORE_PATH` is set; then it needs the
+last three as environment variables too, and a missing or wrong key fails the
+build.
+
+The Play listing links to the privacy policy, [PRIVACY.md](PRIVACY.md).
 
 ## Design
 

@@ -151,6 +151,10 @@ ThemeData buildAppTheme() {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(textStyle: textTheme.labelLarge),
     ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: scheme.surfaceContainerHighest,
+      contentTextStyle: textTheme.bodyMedium!.copyWith(color: scheme.onSurface),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       modalBackgroundColor: scheme.surfaceContainerLow,
@@ -194,6 +198,9 @@ abstract final class AppSize {
 
   /// The width of the round Play/Stop's ring.
   static const double playRing = 1.5;
+
+  /// The minimum height of the About page's coffee button.
+  static const double coffeeButton = 56;
 
   /// A page dot's tap target, its diameter and the selected dot's width.
   static const double dotTarget = 48;
