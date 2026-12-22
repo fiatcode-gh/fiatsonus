@@ -23,12 +23,16 @@ final class FakeUrlLauncher extends UrlLauncherPlatform {
   /// What a launch throws.
   Exception? error;
 
+  /// When set, a launch answers only once this completes.
+  Future<void>? gate;
+
   @override
   LinkDelegate? get linkDelegate => null;
 
   @override
   Future<bool> launchUrl(String url, LaunchOptions options) async {
     launches.add((url: url, mode: options.mode));
+    await gate;
     if (error case final error?) throw error;
     return result;
   }

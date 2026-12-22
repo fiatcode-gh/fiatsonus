@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fiatsonus/src/ui/about_page.dart';
 import 'package:fiatsonus/src/ui/app_theme.dart';
 import 'package:fiatsonus/src/ui/bundled_licenses.dart';
@@ -133,6 +135,28 @@ void main() {
   });
 
   group('web entries', () {
+    testWidgets('a launch that fails after the page closed is ignored', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final launcher = FakeUrlLauncher.install()
+        ..result = false
+        ..gate = gate.future;
+      await AppHarness().pump(tester);
+      await tester.tap(_key('openAbout'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'buyCoffee');
+      expect(launcher.launches, hasLength(1));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(AboutPage), findsNothing);
+      gate.complete();
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SnackBar), findsNothing);
+    });
     for (final (:key, :label, :address) in _webEntries) {
       testWidgets('$label opens its address in the external browser', (
         tester,

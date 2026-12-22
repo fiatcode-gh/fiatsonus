@@ -27,6 +27,8 @@ Read from the sources that `hook/build.dart` compiles for Android with `no_xiph_
 | minimp4, and minimp3 inside dr_mp3 | CC0 | no | No notice required. |
 | Speech synthesiser (rsynth), AY emulator, Freeverb | public domain | no | No notice required. |
 | TED/SID emulator (tedplay) | Unlicense | no | No notice required. |
+| WELL512 generator and zx7 decompressor in SoLoud | public domain | no | No notice required. |
+| libc++, linked statically from the NDK | Apache 2.0 with the LLVM exception | no | The exception waives the notice for embedded object code. |
 | vizsn, and fftreal in SoLoud's FFT | WTFPL | no | No notice required. |
 | Ooura's FFT in SoLoud's FFT | own permissive terms | no | Asks for a reference only when the code is modified. |
 | smbPitchShift in SoLoud's FFT filter | Wide Open License | no | The notice is required in source copies only. |
