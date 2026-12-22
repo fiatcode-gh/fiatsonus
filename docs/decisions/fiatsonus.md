@@ -35,10 +35,11 @@ This record distils the parent contract. Each unit has its own record with the m
 | 6 | `forest` | The Forest soundscape: individual crickets and katydids, group hush, wind in the leaves. Frogs parked. | [forest.md](forest.md) |
 | 7 | `city` | The City soundscape: traffic rumble, city hum, pass-by vehicles on fixed roads. Horns and the air-brake hiss parked. | [city.md](city.md) |
 | 8 | `visual-polish` | The finished night look: serif hero picker, flowing seed wave driven by the measured output level, quiet controls in bottom sheets, launcher and notification icons, launch screen. The sound did not change. | [visual-polish.md](visual-polish.md) |
+| 9 | `about-page` | An About page with the installed version, a "Buy me a coffee" button, links to the source and the privacy policy, and the licence page completed with the native code's notices. | [about-page.md](about-page.md) |
 
 A separate sound quality pass, started on 2026-12-15 during unit 5, made Stream, Waterfall and Ocean sound like water on the phone speaker. It has its own record, [sound-quality-pass.md](sound-quality-pass.md), with [sound-common.md](sound-common.md) and [waterfall-sound.md](waterfall-sound.md).
 
-Units 2b and 2c ran before units 3 to 7, and their answer held for the rest: neither the engine nor its audio path changed for cost. Unit 8 came last, after the soundscapes. It also closed two open items of earlier units: the final app name, and the picker row that clipped the selected soundscape (`forest.md`, `city.md`).
+Units 2b and 2c ran before units 3 to 7, and their answer held for the rest: neither the engine nor its audio path changed for cost. Unit 8 came after the soundscapes, and unit 9 before the first Google Play release. Unit 8 also closed two open items of earlier units: the final app name, and the picker row that clipped the selected soundscape (`forest.md`, `city.md`).
 
 ## Parked and out of scope
 
@@ -50,7 +51,7 @@ Units 2b and 2c ran before units 3 to 7, and their answer held for the rest: nei
 
 ## Open before publication
 
-- The public release of `github.com/fiatcode-gh/fiatsonus` needs the user's explicit approval.
+- The source is public at `github.com/fiatcode-gh/fiatsonus`. The first Google Play release is not out yet; the user uploads it by hand.
 - The trademark search the logo kit recommends, before public use of the name and mark.
 
 Open items that cross units (each unit record lists its own):

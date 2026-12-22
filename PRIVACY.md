@@ -22,6 +22,10 @@ If backup is turned on in your device's settings, Android itself may copy the se
 
 fiatsonus asks for permission to show notifications. It uses this only for the playback notification, which shows what is playing and lets you stop it.
 
+## Links to other websites
+
+Some buttons on the About page open a website in your browser: a tip page on Buy Me a Coffee, and the source code and this policy on GitHub. fiatsonus does not send any data to these sites. Their own privacy policies apply once you are there.
+
 ## Children
 
 fiatsonus is not directed at children and does not knowingly collect data from anyone.

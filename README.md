@@ -156,8 +156,9 @@ hashes are unchanged. See [docs/decisions/city.md](docs/decisions/city.md).
 
 - `packages/fiatsonus_engine`: the pure Dart engine.
 - `apps/fiatsonus`: the Android app (package `dev.fiatcode.fiatsonus`):
-  engine isolate, sink, playback service, main screen, hidden debug page,
-  settings, sleep timer, and the device tools under `tool/device/`.
+  engine isolate, sink, playback service, main screen, About page, hidden
+  debug page, settings, sleep timer, and the device tools under
+  `tool/device/`.
 - `docs/`: the design reference and the decision records.
 
 ## Checks
