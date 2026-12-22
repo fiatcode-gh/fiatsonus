@@ -337,8 +337,9 @@ Pushing a `v*` tag builds a signed Android App Bundle in GitHub Actions
    git tag -m "Release 1.0.0+1" v1.0.0+1 && git push origin v1.0.0+1
    ```
 
-   A pushed `v*` tag cannot be moved or deleted: to fix a failed release, raise
-   the code and push a new tag.
+   A pushed `v*` tag cannot be moved or deleted. If a run fails because of a
+   secret or the network, correct that and re-run it. If the fix changes the
+   repository, raise the code and push a new tag.
 3. Download the `fiatsonus-<tag>-aab` artifact from the workflow run and upload
    the `.aab` to Google Play by hand.
 
